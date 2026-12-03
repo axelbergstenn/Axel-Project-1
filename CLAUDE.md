@@ -71,4 +71,5 @@ CHROME=... PYTHON=py bash scripts/smoke-test.sh site                     # rökt
 
 - Bekräfta innan något publiceras utåt eller inte går att ångra. Skicka aldrig mejl automatiskt; nyhetsbrev och bevakningsmejl skapas som utkast.
 - Inloggningar och hemligheter sköter ägaren själv.
+- Länka aldrig till GitHub (repot, releaser eller ärenden) från sajten.
 - Committa med e-post `338019774+axelbergstenn@users.noreply.github.com`.

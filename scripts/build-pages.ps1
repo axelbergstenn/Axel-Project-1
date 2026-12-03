@@ -1890,9 +1890,8 @@ $odContent = '<div class="page-head"><h1>Data och API</h1></div>' +
   (Block "JSON för utvecklare" (Table @("Adress", "Innehåll") $apiRows -Left 2) "section-gap") +
   '<p class="desc">Filerna ligger på https://www.fondinsyn.se och kan hämtas fritt utan nyckel, även från andra webbplatser. Formatet kan ändras. Ange gärna Fondinsyn och Finansinspektionen som källa.</p>' +
   (Block "Öppet dataset för analys" ('<p>Hela historiken per aktie och kvartal sedan ' + (QLabel $firstQ) + ' (' + (Num0 $dsRows) + ' rader: fonder, innehav, nettoköp och kursförändring) och spararnas fondflöden per månad. ' +
-    'Standard-CSV för Python, R, Excel och Kaggle, med beskrivning av varje kolumn. Uppdateras automatiskt, och varje nytt kvartal publiceras också som en release på GitHub.</p>' +
-    '<p><a class="btn" href="/data/dataset/' + $zipName + '">Ladda ner datasetet (' + $zipKb + ' kB)</a> <a href="/data/dataset/README.md">Beskrivning (README)</a> · ' +
-    '<a href="https://github.com/axelbergstenn/Axel-Project-1/releases">Alla versioner på GitHub</a></p>') "section-gap") +
+    'Standard-CSV för Python, R, Excel och Kaggle, med beskrivning av varje kolumn. Uppdateras automatiskt med varje nytt kvartal.</p>' +
+    '<p><a class="btn" href="/data/dataset/' + $zipName + '">Ladda ner datasetet (' + $zipKb + ' kB)</a> <a href="/data/dataset/README.md">Beskrivning av kolumnerna</a></p>') "section-gap") +
   (Block "RSS-flöden" ('<p>Prenumerera i valfri RSS-läsare, utan konto:</p><ul>' +
     '<li><a href="/rss/rapporter.xml">Kvartalsrapporter</a>: en notis när ett nytt kvartal har kommit.</li>' +
     '<li><a href="/rss/insyn.xml">Insynshandel</a>: insiders köp och sälj för minst 500 000 kr.</li>' +
