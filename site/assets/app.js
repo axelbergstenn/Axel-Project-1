@@ -949,7 +949,7 @@
       '<p class="desc">Kvartalsrapporter från de bolag som fonderna äger mest av, med siffrorna ur bolagens egna rapporter. Förändringen jämförs med samma kvartal året innan.</p>' +
       '<div class="rw-grid">' +
       '<div><h3 class="rw-h">Senaste tio dagarna</h3>' + (recentHtml ? '<ul class="mod-list">' + recentHtml + "</ul>" : '<p class="desc">Inga rapporter de senaste tio dagarna.</p>') + "</div>" +
-      '<div><h3 class="rw-h">Kommande två veckor</h3>' + (nextHtml ? '<ul class="mod-list">' + nextHtml + "</ul>" : '<p class="desc">Inga rapporter de kommande två veckorna.</p>') + "</div>" +
+      '<div><h3 class="rw-h">Kommande två veckor</h3>' + (nextHtml ? '<ul class="mod-list">' + nextHtml + "</ul>" : '<p class="desc">Inga av de större bolagen rapporterar de kommande två veckorna. <a href="#/bolagsrapporter">Se hela rapportkalendern</a></p>') + "</div>" +
       "</div></section>";
   }
 
@@ -6406,6 +6406,13 @@
       after.insertAdjacentHTML("afterend", '<nav class="jump" aria-label="Avsnitt på sidan">' + html + "</nav>");
     }
     var nav = app.querySelector(".jump");
+    // Toning i kanten när det finns fler avsnitt åt sidan, så att man ser att menyn går att svepa
+    var edge = function () {
+      nav.classList.toggle("fade-l", nav.scrollLeft > 2);
+      nav.classList.toggle("fade-r", nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2);
+    };
+    if (!nav.hasAttribute("data-edge")) { nav.setAttribute("data-edge", ""); nav.addEventListener("scroll", edge, { passive: true }); window.addEventListener("resize", edge); }
+    edge();
     if (!("IntersectionObserver" in window)) return;
     jumpObserver = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) {
