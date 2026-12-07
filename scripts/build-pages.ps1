@@ -2138,6 +2138,37 @@ Page "emissioner/" "emissioner" "Nyemissioner – börsbolag som tar in nya peng
   "Riktade emissioner och företrädesemissioner i bolag som svenska fonder äger, med belopp, teckningskurs och vilka fonder som köpte. Ur bolagens egna pressmeddelanden." `
   $defaultImg $isContent -Crumbs @("Nyemissioner", "emissioner/")
 
+# Stora ägare (flaggningar till FI, scripts/build-flags.py) och Vem äger börsen (SCB och Euroclear, scripts/build-owners.py)
+$flContent = '<div class="page-head"><h1>Stora ägare</h1><p class="meta lead">Ägare som passerar 5, 10, 15, 20, 25, 30, 50, 66 eller 90 procent av rösterna eller aktierna i ett börsbolag måste flagga det till Finansinspektionen.</p></div>'
+$fl = NewsJson "flags.json"
+if ($fl -and @($fl.rows).Count) {
+  $rows = NewList
+  foreach ($r in @($fl.rows | Sort-Object { [string]$_[1] } -Descending | Select-Object -First 40)) {
+    $ev = $(if ([int]$r[9] -gt 0) { "Över " } else { "Under " }) + (Fmt ([double]$r[7]) $(if ([double]$r[7] -eq [math]::Round([double]$r[7])) { 0 } else { 1 })) + " %"
+    $rows.Add(@((NameLink @($r[3]) $r[4]), (Esc $r[5]), $ev, (Esc (ShortDay $r[2]))))
+  }
+  $flContent += Block "Senaste flaggningarna" (Table @("Bolag", "Ägare", "Händelse", "Datum") $rows -Left 2) "section-gap"
+  $flContent += '<p class="desc section-gap">Källa: Finansinspektionens flaggningsregister. ' + (A "/#/om" "Mer om datan") + "</p>"
+}
+Page "flaggningar/" "flaggningar" "Stora ägare – flaggningar i svenska börsbolag | Fondinsyn" `
+  "Vilka ägare har passerat 5, 10 eller fler procent i ett svenskt börsbolag? Alla flaggningar till Finansinspektionen det senaste året, per bolag och ägare." `
+  $defaultImg $flContent -Crumbs @("Stora ägare", "flaggningar/")
+
+$owContent = '<div class="page-head"><h1>Vem äger börsen?</h1><p class="meta lead">Hushåll, fonder och utländska ägare i svenska börsbolag, och bolagen med flest aktieägare.</p></div>'
+$ow = NewsJson "owners.json"
+if ($ow -and $ow.euroclear -and @($ow.euroclear.reports).Count) {
+  $topRep = @($ow.euroclear.reports | Where-Object { $_.top } | Select-Object -Last 1)
+  if ($topRep.Count) {
+    $rows = NewList
+    foreach ($r in @($topRep[0].top)) { $rows.Add(@([string]$r[0], (NameLink @($r[4]) $r[2]), (Fmt ([double]$r[3]) 0))) }
+    $owContent += Block "Folkaktierna" (Table @("Nr", "Bolag", "Aktieägare") $rows -Left 2) "section-gap"
+  }
+  $owContent += '<p class="desc section-gap">Källor: SCB:s aktieägarstatistik och Euroclear Swedens kvartalsstatistik över aktieägare. ' + (A "/#/om" "Mer om datan") + "</p>"
+}
+Page "agare/" "agare" "Vem äger börsen? Hushåll, fonder och utlandet | Fondinsyn" `
+  "Hur stor del av Stockholmsbörsen ägs av hushåll, fonder och utländska ägare, och vilka bolag har flest aktieägare i Sverige. Ur SCB och Euroclear." `
+  $defaultImg $owContent -Crumbs @("Vem äger börsen", "agare/")
+
 # Avgiftskollen: indexnära aktiefonder med hög avgift (samma regler som viewFees i app.js)
 $closet = @($infos | Where-Object { $_.aum -ge 100e6 -and (Category $_) -eq "closet" } | Sort-Object { -($_.aum * $_.feeMax) })
 if ($closet.Count) {
@@ -2372,7 +2403,7 @@ $sb = New-Object System.Text.StringBuilder
 # Sidor som byggs om med ny data varje dag (insynshandel, blankning, pressmeddelanden, räntor) får dagens datum,
 # resten datumet då kvartalets data byggdes. Då läser sökmotorerna om de sidor som faktiskt ändrats.
 $today = (Get-Date).ToString("yyyy-MM-dd")
-$dailyRe = '^' + [regex]::Escape($BaseUrl) + '/((insyn|blankning|blankare|aterkop|emissioner|bolagsrapporter|reaktioner|rantor|uppkop)/|lista/|$)'
+$dailyRe = '^' + [regex]::Escape($BaseUrl) + '/((insyn|blankning|blankare|aterkop|emissioner|flaggningar|agare|bolagsrapporter|reaktioner|rantor|uppkop)/|lista/|$)'
 foreach ($u in ($sitemap | Sort-Object -Unique)) {
   $mod = if ($u -match $dailyRe) { $today } else { $qMeta.built }
   [void]$sb.Append("<url><loc>" + (Esc $u) + "</loc><lastmod>" + $mod + "</lastmod></url>`n")

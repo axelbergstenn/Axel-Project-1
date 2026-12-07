@@ -163,6 +163,18 @@ jobs:
         continue-on-error: true
         run: ./scripts/build-insider.ps1
 
+      # Flaggningar (stora ägare) från FI:s flaggningsregister. Läget och ett års flaggningar sparas i site/data/flags.json.
+      - name: Hämta flaggningar från FI
+        continue-on-error: true
+        timeout-minutes: 20
+        run: python3 scripts/build-flags.py
+
+      # Ägarna till börsbolagen (SCB) och antal aktieägare per bolag (Euroclears kvartalsstatistik, PDF). Sparas i site/data/owners.json.
+      - name: Bygg ägarstatistik (SCB, Euroclear)
+        continue-on-error: true
+        timeout-minutes: 10
+        run: python3 scripts/build-owners.py
+
       # Avkastning från Pensionsmyndighetens öppna fonddata (uppdateras varje vecka)
       - name: Hämta avkastning från Pensionsmyndigheten
         shell: pwsh

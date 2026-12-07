@@ -21,7 +21,7 @@ CHROME=... PYTHON=py bash scripts/smoke-test.sh site                     # rökt
 
 ## Arkitektur
 
-**Publicering.** `.github/workflows/update.yml` körs 05, 11 och 17 UTC, vid push till `main` och manuellt. Datastegen körs i ordning: build-data → build-rates → build-shares → build-companies → build-us-companies → build-flows → build-shorts → build-insider → build-perf → validate-data. Sedan committas `site/data` och `data`, versionsnumret sätts (`__VERSION__` i index.html och app.js), därefter körs build-pages, PDF:erna byggs, röktestet körs och `site/` publiceras. Körningarna 11 och 17 (`MIDDAY=true`) hoppar över nyhetsbrev, bevakningsmejl, release, PDF och IndexNow. Datakommittar kommer från github-actions-boten, så `git pull --rebase` före push.
+**Publicering.** `.github/workflows/update.yml` körs 05, 11 och 17 UTC, vid push till `main` och manuellt. Datastegen körs i ordning: build-data → build-rates → build-shares → build-companies → build-us-companies → build-flows → build-shorts → build-insider → build-flags → build-owners → build-perf → validate-data. Sedan committas `site/data` och `data`, versionsnumret sätts (`__VERSION__` i index.html och app.js), därefter körs build-pages, PDF:erna byggs, röktestet körs och `site/` publiceras. Körningarna 11 och 17 (`MIDDAY=true`) hoppar över nyhetsbrev, bevakningsmejl, release, PDF och IndexNow. Datakommittar kommer från github-actions-boten, så `git pull --rebase` före push.
 
 **Committad eller genererad data.** Kvartalsfiler (`site/data/<Q>.json`, `<Q>-rates*.json`) och `site/data/bolag/` committas. Allt som ändras dagligen och alla sidor som byggs av build-pages är gitignorerade (se `.gitignore`); ändra dem inte för hand.
 
@@ -38,6 +38,10 @@ CHROME=... PYTHON=py bash scripts/smoke-test.sh site                     # rökt
 **Statiska sidor.** `scripts/build-pages.ps1` skapar en sida per aktie, fond, fondbolag och så vidare utifrån `site/index.html` (med `<base href="/">`), plus sitemap, RSS, delningsbilder (SVG→PNG med rsvg-convert) och sökdata. Appen tar över sidan när den laddats; `body[data-route]` talar om vilken vy den ska rita. Sidor med `data-keep` (ordlistan, rapportlistan, sektorsidorna `/sektor/` och rapporterna på engelska `/en/`) ritas inte om av appen. Kör inte `-WriteHome` lokalt utan att återställa `site/index.html` efteråt, eftersom den skriver in startsidan i mallen.
 
 **Nyheter, återköp och nyemissioner** (`scripts/build-news.py`): bolagens pressmeddelanden ur MFN:s nyhetsflöde (HTML), med etikett efter rubriken. Återköpsbelopp läses ur dagstabellerna och sparas bara när antal × snittpris stämmer med beloppet. Läget i `data/news-state.json` (120 dagar); `--reparse` läser om ur `.cache/mfn`.
+
+**Stora ägare** (`scripts/build-flags.py`): flaggningar ur FI:s flaggningsregister. Senaste numret läses ur RSS-flödet `finanscentralen.fi.se/search/rss/rss.aspx`, sedan hämtas varje `EditFlagging.aspx?id=N` (högst 600 per körning, en per sekund). Ett års flaggningar och läget (`hi`, `lo`) committas i `site/data/flags.json`; `flags-latest.json` (14 dagar, startsidan) är gitignorerad. `--back N` läser bakåt. Sidan `#/flaggningar` och avsnittet Stora ägare på aktiesidan.
+
+**Vem äger börsen** (`scripts/build-owners.py`): SCB:s aktieägarstatistik (PxWeb, FM0201) och Euroclear Swedens kvartalsstatistik (PDF:er via Cisions nyhetsrum, läses med pypdfium2). Committas i `site/data/owners.json`; lästa pressmeddelanden sparas i `euroclear.done`. Euroclear räknar aktieägare per bolag, inte per aktieslag. Sidan `#/agare`, "Spararna mot fonderna" på startsidan och raden Spararna på aktiesidan.
 
 **Bolagens rapporter och börslistorna** (`scripts/build-stocklists.py`): samlar senaste kvartalsrapporten, nästa rapportdatum och börslistan (Large/Mid/Small Cap, First North enligt MFN) ur `site/data/bolag/` till `site/data/stocklist.json`. Sidorna `#/bolagsrapporter` och `#/lista/<lista>`.
 
