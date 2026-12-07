@@ -2169,8 +2169,71 @@ Page "agare/" "agare" "Vem äger börsen? Hushåll, fonder och utlandet | Fondin
   "Hur stor del av Stockholmsbörsen ägs av hushåll, fonder och utländska ägare, och vilka bolag har flest aktieägare i Sverige. Ur SCB och Euroclear." `
   $defaultImg $owContent -Crumbs @("Vem äger börsen", "agare/")
 
+# Storförvaltarna i USA (13F, scripts/build-13f.py) och insynshandel i USA (Form 4, scripts/build-us-insider.py)
+$wName = @{}
+if ($rawW) { foreach ($s in @($rawW.stocks)) { $wName[[string]$s[0]] = [string]$s[1] } }
+function UsLink($isin) { $n = $wName[[string]$isin]; if (-not $n) { $n = [string]$isin }; return A "/#/aktie/$isin" $n }
+function BigUsd($v) {
+  $a = [math]::Abs([double]$v)
+  if ($a -ge 1e12) { return (Fmt ([double]$v / 1e12) 2) + " biljoner dollar" }
+  if ($a -ge 1e9) { return (Fmt ([double]$v / 1e9) 1) + " mdr dollar" }
+  return (Fmt ([double]$v / 1e6) 1) + " mn dollar"
+}
+$f13 = NewsJson "13f.json"
+$f13Info = '<p class="desc section-gap">Förvaltare med mer än 100 miljoner dollar i amerikanska aktier redovisar sina innehav till SEC varje kvartal (13F), senast 45 dagar efter kvartalets slut. Källa: SEC. ' + (A "/#/om" "Mer om datan") + "</p>"
+$f13Content = '<div class="page-head"><h1>Storförvaltarna</h1><p class="meta lead">Vad världens största förvaltare äger, köper och säljer i de amerikanska aktier som svenska fonder också äger.</p></div>'
+if ($f13 -and @($f13.managers).Count) {
+  $rows = NewList
+  foreach ($m in @($f13.managers | Sort-Object { -[double]$_.total })) {
+    $rows.Add(@((A "/storforvaltare/$($m.id)/" $m.name), (Esc $m.desc), (BigUsd $m.total), (Esc ([string]$m.period))))
+  }
+  $f13Content += Block "Förvaltarna" (Table @("Förvaltare", "Om", "Innehav i USA", "Innehaven per") $rows -Left 2) "section-gap"
+  $f13Content += $f13Info
+  foreach ($m in @($f13.managers)) {
+    $c = '<div class="page-head"><h1>' + (Esc $m.name) + '</h1><p class="meta lead">' + (Esc $m.desc) + ". Innehaven " + (Esc ([string]$m.period)) + ", rapporterade till SEC " + (Esc ([string]$m.filed)) + ".</p></div>"
+    $rows = NewList
+    foreach ($r in @($m.top)) { $rows.Add(@((UsLink $r[0]), (BigUsd $r[2]), ((Fmt ([double]$r[2] / [double]$m.total * 100) 1) + " %"))) }
+    $c += Block "Största innehaven" (Table @("Aktie", "Värde", "Andel") $rows) "section-gap"
+    if (@($m.buys).Count) {
+      $rows = NewList
+      foreach ($r in @($m.buys | Select-Object -First 10)) { $rows.Add(@((UsLink $r[0]), (BigUsd $r[4]))) }
+      $c += Block "Köpte mest" (Table @("Aktie", "Köpte för") $rows) "section-gap"
+    }
+    if (@($m.sells).Count) {
+      $rows = NewList
+      foreach ($r in @($m.sells | Select-Object -First 10)) { $rows.Add(@((UsLink $r[0]), (BigUsd ([math]::Abs([double]$r[4]))))) }
+      $c += Block "Sålde mest" (Table @("Aktie", "Sålde för") $rows) "section-gap"
+    }
+    $c += $f13Info
+    Page "storforvaltare/$($m.id)/" "storforvaltare/$($m.id)" "$($m.name) – innehav, köp och försäljningar | Fondinsyn" `
+      "Vad $($m.name) äger och har köpt och sålt i amerikanska aktier enligt den senaste 13F-rapporten till SEC, jämfört med svenska fonder." `
+      $defaultImg $c -Crumbs @("Storförvaltarna", "storforvaltare/", $m.name, "storforvaltare/$($m.id)/")
+  }
+}
+Page "storforvaltare/" "storforvaltare" "Storförvaltarna – vad köper BlackRock, Berkshire och oljefonden? | Fondinsyn" `
+  "Vad BlackRock, Vanguard, Berkshire Hathaway, norska oljefonden och andra storförvaltare äger, köper och säljer i amerikanska aktier. Ur 13F-rapporterna till SEC." `
+  $defaultImg $f13Content -Crumbs @("Storförvaltarna", "storforvaltare/")
+
+$usContent = '<div class="page-head"><h1>Insynshandel i USA</h1><p class="meta lead">Köp och sälj av ledning, styrelse och storägare i de amerikanska bolag som svenska fonder äger. Ur anmälningarna till SEC (Form 4).</p></div>'
+$usi = NewsJson "us-insider.json"
+if ($usi -and @($usi.rows).Count) {
+  $seenAcc = @{}
+  $rows = NewList
+  foreach ($r in @($usi.rows | Where-Object { [string]$_[5] -eq "P" } | Sort-Object { -[double]$_[8] })) {
+    if ($seenAcc.ContainsKey([string]$r[11])) { continue }
+    $seenAcc[[string]$r[11]] = 1
+    $rows.Add(@((UsLink $r[2]), (Esc $r[3]), (Esc $r[4]), (BigUsd $r[8]), (Esc $r[1])))
+    if ($rows.Count -ge 25) { break }
+  }
+  if ($rows.Count) { $usContent += Block "Största köpen de senaste 90 dagarna" (Table @("Bolag", "Person", "Roll", "Värde", "Datum") $rows -Left 3) "section-gap" }
+  $usContent += '<p class="desc section-gap">Källa: SEC, anmälningar på Form 4. Bara köp och sälj på marknaden. ' + (A "/#/om" "Mer om datan") + "</p>"
+}
+Page "insyn-usa/" "insyn-usa" "Insynshandel i amerikanska aktier – ledningens köp och sälj | Fondinsyn" `
+  "Vad vd, finanschef, styrelse och storägare köper och säljer i amerikanska bolag som svenska fonder äger. Ur Form 4 till SEC, de senaste 90 dagarna." `
+  $defaultImg $usContent -Crumbs @("Insynshandel i USA", "insyn-usa/")
+
 # Avgiftskollen: indexnära aktiefonder med hög avgift (samma regler som viewFees i app.js)
-$closet = @($infos | Where-Object { $_.aum -ge 100e6 -and (Category $_) -eq "closet" } | Sort-Object { -($_.aum * $_.feeMax) })
+$closet =@($infos | Where-Object { $_.aum -ge 100e6 -and (Category $_) -eq "closet" } | Sort-Object { -($_.aum * $_.feeMax) })
 if ($closet.Count) {
   $closetAum = 0.0; $closetCost = 0.0
   foreach ($fi in $closet) { $closetAum += $fi.aum; $closetCost += $fi.aum * $fi.feeMax / 100 }
@@ -2403,7 +2466,7 @@ $sb = New-Object System.Text.StringBuilder
 # Sidor som byggs om med ny data varje dag (insynshandel, blankning, pressmeddelanden, räntor) får dagens datum,
 # resten datumet då kvartalets data byggdes. Då läser sökmotorerna om de sidor som faktiskt ändrats.
 $today = (Get-Date).ToString("yyyy-MM-dd")
-$dailyRe = '^' + [regex]::Escape($BaseUrl) + '/((insyn|blankning|blankare|aterkop|emissioner|flaggningar|agare|bolagsrapporter|reaktioner|rantor|uppkop)/|lista/|$)'
+$dailyRe = '^' + [regex]::Escape($BaseUrl) + '/((insyn|insyn-usa|blankning|blankare|aterkop|emissioner|flaggningar|agare|bolagsrapporter|reaktioner|rantor|uppkop)/|lista/|$)'
 foreach ($u in ($sitemap | Sort-Object -Unique)) {
   $mod = if ($u -match $dailyRe) { $today } else { $qMeta.built }
   [void]$sb.Append("<url><loc>" + (Esc $u) + "</loc><lastmod>" + $mod + "</lastmod></url>`n")

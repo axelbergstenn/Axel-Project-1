@@ -127,6 +127,26 @@ jobs:
           ALARM_STEP: Bygg bolagsfakta för amerikanska aktier
         run: bash scripts/company-alarm.sh "$RUNNER_TEMP/bolag-us-health.json"
 
+      # Insynshandel i amerikanska aktier (Form 4 hos SEC) för bolagen i site/data/bolag/US*.json. Högst 1500 anmälningar
+      # per körning; läget sparas i data/us-insider-state.json.
+      - name: Hämta insynshandel i USA från SEC
+        continue-on-error: true
+        timeout-minutes: 30
+        # Första bakåtläsningen görs lokalt; utan läge hoppas steget över
+        run: if [ -f data/us-insider-state.json ]; then python3 scripts/build-us-insider.py; fi
+
+      # Storförvaltarnas innehav (13F hos SEC), kvartalsvis. Bara nya rapporter läses; läget i data/13f-state.json.
+      - name: Hämta storförvaltarnas innehav från SEC
+        continue-on-error: true
+        timeout-minutes: 20
+        run: python3 scripts/build-13f.py
+
+      # Statsskulden (SCB), statens auktioner och statslåneräntan (Riksgälden). Auktionerna sparas i site/data/riksgalden.json.
+      - name: Hämta statsskulden och auktionerna
+        continue-on-error: true
+        timeout-minutes: 5
+        run: python3 scripts/build-riksgalden.py
+
       # Nya uppköpserbjudanden samma dag som de lämnas, ur pressmeddelandena på MFN (FI:s erbjudandehandling kommer
       # veckor senare). Läser de senaste dagarnas pressmeddelanden, så det räcker att köra tre gånger om dagen.
       - name: Hämta nya bud från MFN
