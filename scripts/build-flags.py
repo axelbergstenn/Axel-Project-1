@@ -201,8 +201,9 @@ def main():
             hi = fid
         if fid < lo:
             lo = fid
-        if args.back and r and r[2] < cutoff:
-            print("  nådde", r[2], "– klart bakåt")
+        # Stoppa på publiceringsdatum: sena anmälningar kan ha ett gammalt transaktionsdatum
+        if args.back and r and fid < hi and r[1][:10] < cutoff:
+            print("  nådde", r[1][:10], "– klart bakåt")
             break
         if n % 100 == 99:
             print("  %d av %d nummer lästa, %d flaggningar" % (n + 1, len(todo), added))
