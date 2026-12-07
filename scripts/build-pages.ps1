@@ -2220,8 +2220,10 @@ if ($usi -and @($usi.rows).Count) {
   $seenAcc = @{}
   $rows = NewList
   foreach ($r in @($usi.rows | Where-Object { [string]$_[5] -eq "P" } | Sort-Object { -[double]$_[8] })) {
-    if ($seenAcc.ContainsKey([string]$r[11])) { continue }
-    $seenAcc[[string]$r[11]] = 1
+    # Samma affär kan anmälas av flera ägare i en grupp, och av flera aktieslag
+    $same = "$($r[2])|$($r[1])|$($r[6])|$($r[7])"
+    if ($seenAcc.ContainsKey([string]$r[11]) -or $seenAcc.ContainsKey($same)) { continue }
+    $seenAcc[[string]$r[11]] = 1; $seenAcc[$same] = 1
     $rows.Add(@((UsLink $r[2]), (Esc $r[3]), (Esc $r[4]), (BigUsd $r[8]), (Esc $r[1])))
     if ($rows.Count -ge 25) { break }
   }

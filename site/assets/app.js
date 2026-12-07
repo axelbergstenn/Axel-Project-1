@@ -1435,6 +1435,10 @@
         var byIsin = {}, seen = {}, list = [];
         d.rows.forEach(function (r) {
           var x = { filed: r[0], date: r[1], isin: r[2], who: r[3], role: r[4], buy: r[5] === "P", shares: r[6], price: r[7], usd: r[8], after: r[9], plan: !!r[10], acc: r[11], n: r[12] };
+          // Samma affär anmäld av flera ägare i en grupp (riskkapitalbolag, Berkshire och Buffett): en rad
+          var same = x.isin + "|" + x.date + "|" + x.buy + "|" + x.shares + "|" + x.price;
+          if (seen[same]) return;
+          seen[same] = 1;
           (byIsin[x.isin] = byIsin[x.isin] || []).push(x);
           // Bolag med flera aktieslag (Alphabet) har samma anmälan för båda: en rad i listorna
           var k = x.acc + x.buy;
@@ -1484,7 +1488,7 @@
       { key: "d", label: "Datum", cls: "muted", hideSm: true, cell: function (r) { return esc(r.date); } }
     ];
     return '<section class="block section-gap"><div class="block-head"><h2>Insynshandel</h2><span class="note">' +
-      (rows.length ? "Senaste 90 dagarna: köpt " + bigUsd(b) + " · sålt " + bigUsd(s) + (sp && sp >= 0.5 * s ? " (varav " + bigUsd(sp) + " enligt plan)" : "") : "Inga köp eller sälj på marknaden de senaste 90 dagarna") + "</span></div>" +
+      (rows.length ? "Senaste 90 dagarna: " + (b ? "köpt " + bigUsd(b) : "inga köp") + " · " + (s ? "sålt " + bigUsd(s) : "inga sälj") + (sp && sp >= 0.5 * s ? " (varav " + bigUsd(sp) + " enligt plan)" : "") : "Inga köp eller sälj på marknaden de senaste 90 dagarna") + "</span></div>" +
       '<p class="desc">' + US_INS_INFO + "</p>" +
       (rows.length ? table("stock-usins-" + isin, cols, rows, { static: true, limit: 10, expand: true }) : "") +
       '<a class="more" href="#/insyn-usa">All insynshandel i USA</a></section>';
@@ -1528,7 +1532,12 @@
     if (needUsInsider() && state.usIns) {
       var since = daysAgo(90), b = 0, s = 0, sp = 0, nb = 0;
       (state.usIns.byIsin[isin] || []).forEach(function (r) { if (r.date < since) return; if (r.buy) { b += r.usd; nb++; } else { s += r.usd; if (r.plan) sp += r.usd; } });
-      if (b || s) row("Insiders", (b ? 'Köpte för <b class="pos">' + bigUsd(b) + "</b>" : "Inga köp") + (s ? " och sålde för <b" + ' class="neg"' + ">" + bigUsd(s) + "</b>" + (sp >= 0.5 * s ? ", mest enligt plan" : "") : ", inga sälj") + " de senaste 90 dagarna.", "insyn");
+      if (b || s) {
+        var parts = [];
+        if (b) parts.push('köpte för <b class="pos">' + bigUsd(b) + "</b>");
+        if (s) parts.push('sålde för <b class="neg">' + bigUsd(s) + "</b>");
+        row("Insiders", capFirst(parts.join(" och ")) + " de senaste 90 dagarna." + (!b ? " Inga köp." : "") + (s && sp >= 0.5 * s ? " Det mesta såldes enligt en förbestämd plan." : ""), "insyn");
+      }
     }
     if (needF13() && state.f13) {
       var hs = state.f13.byIsin[isin] || [];

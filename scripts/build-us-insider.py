@@ -127,6 +127,13 @@ def cap(w):
     return "-".join(p[:1].upper() + p[1:].lower() for p in w.split("-"))
 
 
+def tidy(who):
+    """Bolagsformer som blivit fel skrivna: "L.l.c." blir "LLC", "L.p." blir "LP"."""
+    w = re.sub(r"\bL\.?\s?L\.?\s?C\b\.?", "LLC", who, flags=re.I)
+    w = re.sub(r"\bL\.\s?P\.?(?=\s|$)", "LP", w, flags=re.I)
+    return re.sub(r",\s*(LLC|LP|Inc)\b", r" \1", w)
+
+
 def person(name, signature=None):
     n = re.sub(r"\s+", " ", (name or "").strip())
     if not n:
@@ -289,7 +296,7 @@ def main():
     for acc, rs in rows.items():
         for r in rs:
             for isin in ciks.get(r["cik"], []):
-                flat.append([r["filed"], r["date"], isin, r["who"], r["role"], r["code"], r["shares"], r["price"], r["usd"], r["after"], 1 if r["plan"] else 0, acc, r["n"]])
+                flat.append([r["filed"], r["date"], isin, tidy(r["who"]), r["role"], r["code"], r["shares"], r["price"], r["usd"], r["after"], 1 if r["plan"] else 0, acc, r["n"]])
     flat.sort(key=lambda r: (r[0], r[8]), reverse=True)
     out = {"built": dt.datetime.now().strftime("%Y-%m-%d %H:%M"), "from": cut, "days": DAYS, "complete": not pending,
            "cols": ["anmald", "affar", "isin", "person", "roll", "kod", "antal", "pris", "usd", "efter", "plan", "acc", "antal_personer"], "rows": flat}
