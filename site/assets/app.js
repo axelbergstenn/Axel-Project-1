@@ -6832,7 +6832,10 @@
   // Avdelningarna i menyraden och sidorna i varje avdelning (flikarna överst på sidan)
   var SECTIONS = {
     aktier: { label: "Aktier och marknad", items: [["aktier", "Alla aktier", "#/aktier"], ["sektor", "Sektorer", "/sektor/"], ["blankning", "Blankning", "#/blankning"], ["uppkop", "Uppköp", "#/uppkop"], ["aterkop", "Återköp", "#/aterkop"], ["emissioner", "Emissioner", "#/emissioner"],
-      ["insyn", "Insynshandel", "#/insyn"], ["flaggningar", "Stora ägare", "#/flaggningar"], ["agare", "Vem äger börsen", "#/agare"], ["storforvaltare", "Storförvaltarna i USA", "#/storforvaltare"], ["insyn-usa", "Insynshandel i USA", "#/insyn-usa"], ["bolagsrapporter", "Bolagens rapporter", "#/bolagsrapporter"], ["lista", "Börslistor", "#/lista/large-cap"]] },
+      ["insyn", "Insynshandel", "#/insyn"], ["flaggningar", "Stora ägare", "#/flaggningar"], ["agare", "Vem äger börsen", "#/agare"], ["storforvaltare", "Storförvaltarna i USA", "#/storforvaltare"], ["insyn-usa", "Insynshandel i USA", "#/insyn-usa"], ["bolagsrapporter", "Bolagens rapporter", "#/bolagsrapporter"], ["lista", "Börslistor", "#/lista/large-cap"]],
+      // Utfällda menyn i menyraden: tre spalter med rubriker
+      cols: [[["Aktierna", ["aktier", "sektor", "lista", "bolagsrapporter"]]], [["Ägare och affärer", ["insyn", "flaggningar", "agare", "blankning"]]],
+        [["Händelser", ["uppkop", "aterkop", "emissioner"]], ["USA", ["storforvaltare", "insyn-usa"]]]] },
     fonder: { label: "Fonder", items: [["fonder", "Alla fonder", "#/fonder"], ["fondbolag", "Fondbolag", "#/fondbolag"], ["sparande", "Fondsparandet", "#/sparande"],
       ["agarandel", "Fondernas ägarandel", "#/agarandel"], ["forvaltare", "Kända förvaltare", "#/forvaltare"],
       ["avgifter", "Avgiftskollen", "#/avgifter"], ["risk", "Risk och avkastning", "#/risk"], ["jamfor", "Jämför fonder", "#/jamfor"]] },
@@ -6855,10 +6858,17 @@
     a.parentNode.insertBefore(dd, a);
     dd.appendChild(a);
     a.insertAdjacentHTML("beforeend", '<svg class="dd-chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>');
-    dd.insertAdjacentHTML("beforeend", '<div class="nav-dd-menu">' + sec.items.map(function (it) {
+    var itemHtml = function (it, label) {
       var d = document.querySelector('#moreMenu a[data-nav="' + it[0] + '"] span'), txt = d ? d.textContent : DD_DESC[it[0]];
-      return '<a href="' + it[2] + '" data-sub="' + it[0] + '"><b>' + esc(it[1]) + "</b>" + (txt ? "<span>" + esc(txt) + "</span>" : "") + "</a>";
-    }).join("") + "</div>");
+      return '<a href="' + it[2] + '" data-sub="' + it[0] + '"><b>' + esc(label || it[1]) + "</b>" + (txt ? "<span>" + esc(txt) + "</span>" : "") + "</a>";
+    };
+    var byId = {};
+    sec.items.forEach(function (it) { byId[it[0]] = it; });
+    dd.insertAdjacentHTML("beforeend", sec.cols ? '<div class="nav-dd-menu cols">' + sec.cols.map(function (col) {
+      return '<div class="dd-col">' + col.map(function (g) {
+        return '<div class="dd-grp"><p class="dd-h">' + esc(g[0]) + "</p>" + g[1].map(function (id) { return byId[id] ? itemHtml(byId[id], byId[id][1].replace(/ i USA$/, "")) : ""; }).join("") + "</div>";
+      }).join("") + "</div>";
+    }).join("") + "</div>" : '<div class="nav-dd-menu">' + sec.items.map(function (it) { return itemHtml(it); }).join("") + "</div>");
     // Menyn stängs när man valt en sida och öppnas igen nästa gång musen kommer tillbaka
     dd.addEventListener("click", function (e) {
       var l = e.target.closest(".nav-dd-menu a");
