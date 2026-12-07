@@ -33,7 +33,7 @@ CHROME=... PYTHON=py bash scripts/smoke-test.sh site                     # rökt
 - Händelser hanteras centralt med delegering på `document`, till exempel `data-rep-pick` och `id="repQ"`.
 - Stora filer som bara behövs långt ner på en sida hämtas när man scrollar nära: lägg `<div data-lazy="namn">` och en laddare i `LAZY` (som historiken på startsidan).
 - Länkar till externa källor (pressmeddelanden, SEC, bolagens webbplatser) skrivs med `safeUrl()`, MFN-sökvägar med `mfnHref()`; aldrig bara `esc()`.
-- Menyraden: Översikt, Aktier, Fonder, Räntor, Rapporter och Om. Aktier, Fonder och Om fälls ut med sidorna i `SECTIONS` (`DD_SECTIONS`, beskrivningar ur menyn eller `DD_DESC`). På mobilen visas samma sidor som en rullgardin överst på sidan.
+- Menyraden: Översikt, Aktier, Fonder, Räntor, Rapporter och Om. Aktier och Fonder fälls ut i spalter (`cols` i `SECTIONS`: Aktierna, Ägarna, Affärer; Fonderna, Sparandet och avgifterna), Om som en lista. Insynshandeln i USA (`#/insyn-usa`) är samma menyval som Insynshandel, med ett val Sverige/USA på sidan. Sidorna i `SECTIONS` (`DD_SECTIONS`, beskrivningar ur menyn eller `DD_DESC`). På mobilen visas samma sidor som en rullgardin överst på sidan.
 
 **Statiska sidor.** `scripts/build-pages.ps1` skapar en sida per aktie, fond, fondbolag och så vidare utifrån `site/index.html` (med `<base href="/">`), plus sitemap, RSS, delningsbilder (SVG→PNG med rsvg-convert) och sökdata. Appen tar över sidan när den laddats; `body[data-route]` talar om vilken vy den ska rita. Sidor med `data-keep` (ordlistan, rapportlistan, sektorsidorna `/sektor/` och rapporterna på engelska `/en/`) ritas inte om av appen. Kör inte `-WriteHome` lokalt utan att återställa `site/index.html` efteråt, eftersom den skriver in startsidan i mallen.
 
@@ -56,6 +56,7 @@ CHROME=... PYTHON=py bash scripts/smoke-test.sh site                     # rökt
 - Höj `INTERIM_VERSION` eller `PARSER_VERSION` för att läsa om allt. Läget sparas i `data/bolag-state.json`.
 - Branschens nyckeltal (`kpi_figures`, `kpi_doc`; `kpiCard` i app.js) väljs efter MFN:s bransch (`KPI_GROUPS`) och sparas bara när nyckeltalstabellen och texten säger samma sak, eller, för produktion och priser, när nästa rapport har samma tal som jämförelse. Höj `KPI_VERSION` för att läsa om dem. Brutna räkenskapsår ("Q1 2026/2027") får sin period ur pressmeddelandets datum (`text_period`).
 - Om hämtningen slutar fungera öppnas ett ärende på GitHub (`scripts/company-alarm.sh`).
+- Samma larm finns för flaggningarna, ägarstatistiken, insynshandeln i USA, 13F och Riksgälden: `scripts/source-health.py <källa>` kontrollerar att filen finns och inte är för gammal.
 - Amerikanska aktier (`scripts/build-us-companies.py`): bolagens rapporter till SEC (10-Q, 10-K och resultatbesked i 8-K) via data.sec.gov, i samma format i `site/data/bolag/<ISIN>.json` (med `src: "sec"`). SEC kräver User-Agent med kontaktadress (axelsfondfloden@gmail.com) och högst 10 anrop per sekund; skriptet gör högst två. De största innehaven först, högst 60 bolag per körning. Läget sparas i `data/sec-state.json`. build-companies.py tar bara bort svenska filer i `bolag/`.
 
 ## Design

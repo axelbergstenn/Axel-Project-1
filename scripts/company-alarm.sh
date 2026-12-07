@@ -34,5 +34,5 @@ elif [ -n "$open" ]; then
   gh issue close "$open" --comment "Fungerar igen $today: $run"
   echo "Larmet stängt."
 else
-  echo "Bolagsfakta fungerar."
+  echo "Fungerar."
 fi

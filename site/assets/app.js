@@ -1550,9 +1550,16 @@
     }
   }
 
+  // Insynshandeln i Sverige (FI) och USA (SEC) är samma sida i menyn, med ett val mellan länderna
+  function insRegion(us) {
+    return '<nav class="seg ins-region" aria-label="Insynshandel i">' +
+      '<a class="seg-btn" href="#/insyn"' + (us ? "" : ' aria-current="page"') + ">Sverige</a>" +
+      '<a class="seg-btn" href="#/insyn-usa"' + (us ? ' aria-current="page"' : "") + ">USA</a></nav>";
+  }
+
   function viewUsInsider() {
     document.title = "Insynshandel i amerikanska aktier – Fondinsyn";
-    var head = '<div class="page-head"><h1>Insynshandel i USA</h1><p class="meta lead">Köp och sälj av ledning, styrelse och storägare i de amerikanska bolag som svenska fonder äger. Ur anmälningarna till SEC (Form 4).</p></div>';
+    var head = '<div class="page-head"><div class="title-row"><h1>Insynshandel</h1>' + insRegion(true) + '</div><p class="meta lead">Köp och sälj av ledning, styrelse och storägare i de amerikanska bolag som svenska fonder äger. Ur anmälningarna till SEC (Form 4).</p></div>';
     var ok = needUsInsider(), okW = needWorld();
     if (failed("us-insider")) return head + '<p class="notice section-gap">Insynshandeln i USA läses in från SEC och visas här inom kort.</p>';
     if (!ok || !okW) return head + (failed("world-" + state.q) ? errorBlock() : loadingBlock("Laddar insynshandel…"));
@@ -5589,7 +5596,7 @@
 
   function viewInsider() {
     document.title = "Insynshandel – Fondinsyn";
-    var head = '<div class="page-head"><h1>Insynshandel</h1><p class="meta lead">Köp och sälj som vd:ar, styrelseledamöter och andra i ledande ställning har gjort i sina egna bolag. ' +
+    var head = '<div class="page-head"><div class="title-row"><h1>Insynshandel</h1>' + insRegion(false) + '</div><p class="meta lead">Köp och sälj som vd:ar, styrelseledamöter och andra i ledande ställning har gjort i sina egna bolag. ' +
       "Från Finansinspektionens insynsregister, uppdateras tre gånger om dagen. " + termLink("insynshandel", "Vad är insynshandel?") + "</p></div>";
     if (!needInsider()) return head + (failed("insider") ? errorBlock() : loadingBlock("Laddar insynshandel…"));
     var I = state.insider, ds = quarterData().se, since30 = daysAgo(30);
@@ -6840,14 +6847,14 @@
 
   // Avdelningarna i menyraden och sidorna i varje avdelning (flikarna överst på sidan)
   var SECTIONS = {
-    aktier: { label: "Aktier och marknad", items: [["aktier", "Alla aktier", "#/aktier"], ["sektor", "Sektorer", "/sektor/"], ["blankning", "Blankning", "#/blankning"], ["uppkop", "Uppköp", "#/uppkop"], ["aterkop", "Återköp", "#/aterkop"], ["emissioner", "Emissioner", "#/emissioner"],
-      ["insyn", "Insynshandel", "#/insyn"], ["flaggningar", "Stora ägare", "#/flaggningar"], ["agare", "Vem äger börsen", "#/agare"], ["storforvaltare", "Storförvaltarna i USA", "#/storforvaltare"], ["insyn-usa", "Insynshandel i USA", "#/insyn-usa"], ["bolagsrapporter", "Bolagens rapporter", "#/bolagsrapporter"], ["lista", "Börslistor", "#/lista/large-cap"]],
-      // Utfällda menyn i menyraden: tre spalter med rubriker
-      cols: [[["Aktierna", ["aktier", "sektor", "lista", "bolagsrapporter"]]], [["Ägare och affärer", ["insyn", "flaggningar", "agare", "blankning"]]],
-        [["Händelser", ["uppkop", "aterkop", "emissioner"]], ["USA", ["storforvaltare", "insyn-usa"]]]] },
-    fonder: { label: "Fonder", items: [["fonder", "Alla fonder", "#/fonder"], ["fondbolag", "Fondbolag", "#/fondbolag"], ["sparande", "Fondsparandet", "#/sparande"],
-      ["agarandel", "Fondernas ägarandel", "#/agarandel"], ["forvaltare", "Kända förvaltare", "#/forvaltare"],
-      ["avgifter", "Avgiftskollen", "#/avgifter"], ["risk", "Risk och avkastning", "#/risk"], ["jamfor", "Jämför fonder", "#/jamfor"]] },
+    // Ordningen i items är ordningen i rullgardinen på mobilen; cols är spalterna i den utfällda menyn i menyraden
+    aktier: { label: "Aktier och marknad", items: [["aktier", "Alla aktier", "#/aktier"], ["sektor", "Sektorer", "/sektor/"], ["lista", "Börslistor", "#/lista/large-cap"], ["bolagsrapporter", "Bolagens rapporter", "#/bolagsrapporter"],
+      ["flaggningar", "Stora ägare", "#/flaggningar"], ["agare", "Vem äger börsen", "#/agare"], ["storforvaltare", "Storförvaltarna", "#/storforvaltare"], ["blankning", "Blankning", "#/blankning"],
+      ["insyn", "Insynshandel", "#/insyn"], ["uppkop", "Uppköp", "#/uppkop"], ["aterkop", "Återköp", "#/aterkop"], ["emissioner", "Emissioner", "#/emissioner"]],
+      cols: [["Aktierna", ["aktier", "sektor", "lista", "bolagsrapporter"]], ["Ägarna", ["flaggningar", "agare", "storforvaltare", "blankning"]], ["Affärer", ["insyn", "uppkop", "aterkop", "emissioner"]]] },
+    fonder: { label: "Fonder", items: [["fonder", "Alla fonder", "#/fonder"], ["fondbolag", "Fondbolag", "#/fondbolag"], ["forvaltare", "Kända förvaltare", "#/forvaltare"], ["jamfor", "Jämför fonder", "#/jamfor"],
+      ["sparande", "Fondsparandet", "#/sparande"], ["agarandel", "Fondernas ägarandel", "#/agarandel"], ["avgifter", "Avgiftskollen", "#/avgifter"], ["risk", "Risk och avkastning", "#/risk"]],
+      cols: [["Fonderna", ["fonder", "fondbolag", "forvaltare", "jamfor"]], ["Sparandet och avgifterna", ["sparande", "agarandel", "avgifter", "risk"]]] },
     om: { label: "Om Fondinsyn", items: [["om", "Om datan", "#/om"], ["metod", "Metodrapport", "#/metod"], ["ordlista", "Ordlista", "#/ordlista"], ["data", "Data och API", "/oppen-data/"], ["kontakt", "Kontakt", "#/kontakt"]] }
   };
   // Sidor som hör till en avdelning i menyraden (blankning, uppköp och insynshandel under Aktier, ägarandel och sparande under Fonder, emittenterna under Räntor)
@@ -6858,7 +6865,7 @@
   // (på mobilen, där menyraden saknas, finns sidorna kvar i en rullgardin överst på sidan)
   var DD_SECTIONS = { aktier: 1, fonder: 1, om: 1 };
   // Beskrivningarna tas ur menyn (#moreMenu); de här sidorna har ingen beskrivning där
-  var DD_DESC = { flaggningar: "Ägare som passerar 5, 10 eller fler procent", agare: "Hushåll, fonder, utlandet och folkaktierna", storforvaltare: "BlackRock, Berkshire, oljefonden och fler", "insyn-usa": "Ledningens köp och sälj i amerikanska bolag", om: "Källorna och hur allt räknas", metod: "Definitioner, uppskattningar och begränsningar", ordlista: "Begreppen förklarade", data: "Ladda ner datan som CSV och JSON", kontakt: "Frågor, fel i datan och idéer" };
+  var DD_DESC = { om: "Källorna och hur allt räknas", metod: "Definitioner, uppskattningar och begränsningar", ordlista: "Begreppen förklarade", data: "Ladda ner datan som CSV och JSON", kontakt: "Frågor, fel i datan och idéer" };
   Object.keys(DD_SECTIONS).forEach(function (key) {
     var a = document.querySelector('.mainnav > a[data-nav="' + key + '"]'), sec = SECTIONS[key];
     if (!a || !sec) return;
@@ -6867,16 +6874,14 @@
     a.parentNode.insertBefore(dd, a);
     dd.appendChild(a);
     a.insertAdjacentHTML("beforeend", '<svg class="dd-chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>');
-    var itemHtml = function (it, label) {
+    var itemHtml = function (it) {
       var d = document.querySelector('#moreMenu a[data-nav="' + it[0] + '"] span'), txt = d ? d.textContent : DD_DESC[it[0]];
-      return '<a href="' + it[2] + '" data-sub="' + it[0] + '"><b>' + esc(label || it[1]) + "</b>" + (txt ? "<span>" + esc(txt) + "</span>" : "") + "</a>";
+      return '<a href="' + it[2] + '" data-sub="' + it[0] + '"><b>' + esc(it[1]) + "</b>" + (txt ? "<span>" + esc(txt) + "</span>" : "") + "</a>";
     };
     var byId = {};
     sec.items.forEach(function (it) { byId[it[0]] = it; });
-    dd.insertAdjacentHTML("beforeend", sec.cols ? '<div class="nav-dd-menu cols">' + sec.cols.map(function (col) {
-      return '<div class="dd-col">' + col.map(function (g) {
-        return '<div class="dd-grp"><p class="dd-h">' + esc(g[0]) + "</p>" + g[1].map(function (id) { return byId[id] ? itemHtml(byId[id], byId[id][1].replace(/ i USA$/, "")) : ""; }).join("") + "</div>";
-      }).join("") + "</div>";
+    dd.insertAdjacentHTML("beforeend", sec.cols ? '<div class="nav-dd-menu cols" style="--dd-cols:' + sec.cols.length + '">' + sec.cols.map(function (g) {
+      return '<div class="dd-col"><p class="dd-h">' + esc(g[0]) + "</p>" + g[1].map(function (id) { return byId[id] ? itemHtml(byId[id]) : ""; }).join("") + "</div>";
     }).join("") + "</div>" : '<div class="nav-dd-menu">' + sec.items.map(function (it) { return itemHtml(it); }).join("") + "</div>");
     // Menyn stängs när man valt en sida och öppnas igen nästa gång musen kommer tillbaka
     dd.addEventListener("click", function (e) {
@@ -6991,7 +6996,7 @@
       t.setAttribute("aria-labelledby", h.id);
     });
     // Sidan markeras i menyn, och dess avdelning i menyraden och flikraden
-    var navKey = { aktie: "aktier", fond: "fonder", blankare: "blankning", emittent: "rantor", reaktioner: "bolagsrapporter" }[r.page] || r.page;
+    var navKey = { aktie: "aktier", fond: "fonder", blankare: "blankning", emittent: "rantor", reaktioner: "bolagsrapporter", "insyn-usa": "insyn" }[r.page] || r.page;
     var section = PAGE_SECTION[r.page] || navKey;
     document.querySelectorAll("[data-nav]").forEach(function (a) {
       var key = a.getAttribute("data-nav"), top = a.closest(".mainnav, .tabbar");
@@ -7003,7 +7008,7 @@
     });
     // Flikar för avdelningen överst på sidan (Fonder: Alla fonder, Risk och avkastning, Fondbolag ...)
     var sec = SECTIONS[section];
-    var onList = sec && sec.items.some(function (it) { return it[0] === navKey && (r.page === navKey || r.page === "reaktioner") && (!r.arg || r.page === "lista"); });
+    var onList = sec && sec.items.some(function (it) { return it[0] === navKey && (r.page === navKey || r.page === "reaktioner" || r.page === "insyn-usa") && (!r.arg || r.page === "lista"); });
     if (onList && html !== null) {
       // På mobilen blir flikarna en rullgardin, så att de inte tar flera rader
       var solo = DD_SECTIONS[section];
@@ -7022,8 +7027,9 @@
     // Sidor utan brödsmulor och utan flikar får menygruppens namn ovanför rubriken
     var ph = app.querySelector(".page-head");
     if (ph && !onList && !ph.querySelector(".crumbs, .kicker")) {
-      var cur = document.querySelector('#moreMenu a[aria-current="page"]'), grp = cur && cur.closest(".mega-col");
-      var gh = grp && grp.querySelector("h2");
+      // Rubriken närmast ovanför sidan i menyn (en spalt kan ha två grupper)
+      var gh = document.querySelector('#moreMenu a[aria-current="page"]');
+      while (gh && gh.tagName !== "H2") gh = gh.previousElementSibling;
       if (gh) ph.insertAdjacentHTML("afterbegin", '<p class="kicker">' + esc(gh.textContent) + "</p>");
     }
     $("marketSwitch").hidden = !MARKET_PAGES[r.page];
@@ -7133,7 +7139,7 @@
       if (!seg.offsetParent) return;
       var base = seg.id || seg.getAttribute("aria-label") || "seg";
       var key = base + "#" + (seen[base] = (seen[base] || 0) + 1);
-      var btn = seg.querySelector('.seg-btn[aria-pressed="true"]');
+      var btn = seg.querySelector('.seg-btn[aria-pressed="true"], .seg-btn[aria-current="page"]');
       var th = seg.querySelector(".seg-thumb");
       if (!btn) { if (th) th.style.opacity = "0"; return; }
       var pos = { x: btn.offsetLeft, w: btn.offsetWidth };

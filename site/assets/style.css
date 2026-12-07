@@ -239,10 +239,9 @@ body.scrolled .topbar { box-shadow: 0 2px 8px rgba(9, 11, 11, 0.04); }
 .mainnav .nav-dd-menu a[aria-current="page"] { background: var(--brand-soft); }
 .nav-dd-menu a[aria-current="page"] b { color: var(--brand-ink); }
 /* Aktier: tre spalter med rubriker i stället för en lång lista */
-.nav-dd-menu.cols { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 6px; width: min(780px, calc(100vw - 280px)); padding: 14px 10px 10px; }
-.nav-dd-menu.cols .dd-col { min-width: 0; display: grid; align-content: start; gap: 14px; }
+.nav-dd-menu.cols { --dd-cols: 3; grid-template-columns: repeat(var(--dd-cols), minmax(0, 1fr)); gap: 0 6px; width: min(calc(var(--dd-cols) * 255px), calc(100vw - 280px)); padding: 14px 10px 10px; }
+.nav-dd-menu.cols .dd-col { min-width: 0; display: grid; align-content: start; gap: 1px; }
 .nav-dd-menu.cols .dd-col + .dd-col { border-left: 1px solid var(--border); padding-left: 6px; }
-.nav-dd-menu.cols .dd-grp { display: grid; gap: 1px; }
 .nav-dd-menu .dd-h { margin: 0 12px 6px; font-size: 12.5px; font-weight: 600; color: var(--fg-muted); }
 .mainnav .nav-dd-menu.cols a { white-space: normal; }
 .nav-dd-menu.cols a span { line-height: 1.35; }
@@ -323,7 +322,7 @@ body.scrolled .topbar { box-shadow: 0 2px 8px rgba(9, 11, 11, 0.04); }
 .mega { position: fixed; left: 0; right: 0; z-index: 45; background: var(--bg); border-bottom: 1px solid var(--border); box-shadow: 0 24px 48px -28px rgba(9, 11, 11, 0.25);
   opacity: 0; transform: translateY(-8px); transition: opacity 0.16s ease-in, transform 0.2s ease-in; will-change: transform, opacity; }
 .mega.is-open { opacity: 1; transform: none; transition: opacity 0.26s ease-out, transform 0.5s var(--spring); }
-.mega-inner { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 0.85fr); gap: 28px; padding-top: 28px; padding-bottom: 32px; }
+.mega-inner { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 0.8fr); gap: 24px; padding-top: 28px; padding-bottom: 32px; }
 .mega-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; opacity: 0; transform: translateY(6px); transition: opacity 0.12s, transform 0.12s; }
 /* Innehållet glider in strax efter panelen, en grupp i taget */
 .mega.is-open .mega-col { opacity: 1; transform: none; transition: opacity 0.34s ease-out, transform 0.55s var(--spring); }
@@ -332,6 +331,7 @@ body.scrolled .topbar { box-shadow: 0 2px 8px rgba(9, 11, 11, 0.04); }
 .mega.is-open .mega-col:nth-child(4) { transition-delay: 0.105s; }
 .mega.is-open .mega-col:nth-child(5) { transition-delay: 0.14s; }
 .mega-col h2 { font-size: 12.5px; font-weight: 500; color: var(--fg-muted); margin: 0 0 8px 10px; }
+.mega-col a + h2 { margin-top: 18px; }
 .mega-col a { display: flex; flex-direction: column; padding: 9px 12px; border-radius: 12px; color: var(--fg); transition: background 0.2s, transform 0.25s var(--spring); }
 .mega-col a:hover { background: var(--bg-hover); text-decoration: none; }
 .mega-col a b { font-weight: 650; font-size: 15px; display: inline-flex; align-items: center; gap: 6px; }
@@ -382,9 +382,10 @@ body.sheet-open { overflow: hidden; }
 .seg { position: relative; display: inline-flex; padding: 3px; gap: 2px; border-radius: 999px; background: var(--seg-bg); isolation: isolate; }
 .seg-btn { position: relative; z-index: 1; font: inherit; font-size: 13.5px; font-weight: 550; color: var(--fg-soft); background: none; border: 0; border-radius: 999px; padding: 5px 14px; cursor: pointer; transition: background 0.18s var(--ease), color 0.2s, box-shadow 0.18s; -webkit-tap-highlight-color: transparent; }
 .seg-btn:hover { color: var(--fg); }
-.seg-btn[aria-pressed="true"] { color: var(--fg); background: var(--seg-active); font-weight: 600; box-shadow: 0 1px 2px rgba(9, 11, 11, 0.08), 0 0 0 1px var(--border); }
+.seg-btn[aria-pressed="true"], .seg-btn[aria-current="page"] { color: var(--fg); background: var(--seg-active); font-weight: 600; box-shadow: 0 1px 2px rgba(9, 11, 11, 0.08), 0 0 0 1px var(--border); }
 /* Med JavaScript glider en markering mellan valen i stället */
-.seg.has-thumb .seg-btn[aria-pressed="true"] { background: none; box-shadow: none; }
+.seg.has-thumb .seg-btn[aria-pressed="true"], .seg.has-thumb .seg-btn[aria-current="page"] { background: none; box-shadow: none; }
+a.seg-btn { display: inline-flex; align-items: center; text-decoration: none; }
 .seg-thumb { position: absolute; z-index: 0; top: 3px; bottom: 3px; left: 0; border-radius: 999px; background: var(--seg-active); box-shadow: 0 1px 2px rgba(9, 11, 11, 0.08), 0 0 0 1px var(--border); transition: transform 0.42s var(--spring), width 0.42s var(--spring), opacity 0.2s; pointer-events: none; }
 :root[data-theme="dark"] .seg-thumb { box-shadow: 0 0 0 1px var(--border-strong); }
 
@@ -1467,6 +1468,7 @@ a.term:hover { color: var(--link); border-bottom-style: solid; }
 .footer-links h2 { font-family: var(--font); font-size: 13px; font-weight: 600; color: var(--navy-accent); margin-bottom: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--navy-line); }
 .footer-links a { color: var(--navy-muted); font-size: 14px; transition: color 0.15s; }
 .footer-links a:hover { color: #fff; text-decoration: none; }
+.footer-links h2.fl-next { margin-top: 14px; }
 .footer-bottom { display: flex; flex-wrap: wrap; gap: 6px 26px; padding-top: 18px; padding-bottom: max(22px, env(safe-area-inset-bottom)); border-top: 1px solid rgba(255, 255, 255, 0.09); color: var(--navy-muted); font-size: 12.5px; }
 .footer-bottom a { color: var(--navy-muted); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(255, 255, 255, 0.25); }
 .footer-bottom a:hover { color: #fff; }
@@ -1641,6 +1643,7 @@ a.term:hover { color: var(--link); border-bottom-style: solid; }
   .mega-inner { grid-template-columns: minmax(0, 1fr); gap: 14px; padding-top: 6px; padding-bottom: 6px; }
   .mega-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6px; }
   .mega-col h2 { grid-column: 1 / -1; margin: 6px 0 2px 10px; }
+  .mega-col a + h2 { margin-top: 12px; }
   .mega-col a { padding: 10px; }
   .mega-col a span { display: none; }
   .mega-about { border-left: 0; padding-left: 0; }

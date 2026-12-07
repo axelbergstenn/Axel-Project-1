@@ -130,22 +130,61 @@ jobs:
       # Insynshandel i amerikanska aktier (Form 4 hos SEC) för bolagen i site/data/bolag/US*.json. Högst 1500 anmälningar
       # per körning; läget sparas i data/us-insider-state.json.
       - name: Hämta insynshandel i USA från SEC
+        id: us_insider
         continue-on-error: true
         timeout-minutes: 30
         # Första bakåtläsningen görs lokalt; utan läge hoppas steget över
         run: if [ -f data/us-insider-state.json ]; then python3 scripts/build-us-insider.py; fi
 
+      - name: Larm om insynshandeln i USA
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.us_insider.outcome }}
+          ALARM_TITLE: "Larm: insynshandeln i USA från SEC fungerar inte"
+          ALARM_SCRIPT: scripts/build-us-insider.py
+          ALARM_STEP: Hämta insynshandel i USA från SEC
+        run: |
+          python3 scripts/source-health.py us-insider "$RUNNER_TEMP/us-insider-health.json"
+          bash scripts/company-alarm.sh "$RUNNER_TEMP/us-insider-health.json"
+
       # Storförvaltarnas innehav (13F hos SEC), kvartalsvis. Bara nya rapporter läses; läget i data/13f-state.json.
       - name: Hämta storförvaltarnas innehav från SEC
+        id: f13
         continue-on-error: true
         timeout-minutes: 20
         run: python3 scripts/build-13f.py
 
+      - name: Larm om storförvaltarna (13F)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.f13.outcome }}
+          ALARM_TITLE: "Larm: storförvaltarnas innehav (13F) fungerar inte"
+          ALARM_SCRIPT: scripts/build-13f.py
+          ALARM_STEP: Hämta storförvaltarnas innehav från SEC
+        run: |
+          python3 scripts/source-health.py 13f "$RUNNER_TEMP/13f-health.json"
+          bash scripts/company-alarm.sh "$RUNNER_TEMP/13f-health.json"
+
       # Statsskulden (SCB), statens auktioner och statslåneräntan (Riksgälden). Auktionerna sparas i site/data/riksgalden.json.
       - name: Hämta statsskulden och auktionerna
+        id: riksgalden
         continue-on-error: true
         timeout-minutes: 5
         run: python3 scripts/build-riksgalden.py
+
+      - name: Larm om statsskulden och auktionerna
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.riksgalden.outcome }}
+          ALARM_TITLE: "Larm: statsskulden och auktionerna fungerar inte"
+          ALARM_SCRIPT: scripts/build-riksgalden.py
+          ALARM_STEP: Hämta statsskulden och auktionerna
+        run: |
+          python3 scripts/source-health.py riksgalden "$RUNNER_TEMP/riksgalden-health.json"
+          bash scripts/company-alarm.sh "$RUNNER_TEMP/riksgalden-health.json"
 
       # Nya uppköpserbjudanden samma dag som de lämnas, ur pressmeddelandena på MFN (FI:s erbjudandehandling kommer
       # veckor senare). Läser de senaste dagarnas pressmeddelanden, så det räcker att köra tre gånger om dagen.
@@ -185,15 +224,41 @@ jobs:
 
       # Flaggningar (stora ägare) från FI:s flaggningsregister. Läget och ett års flaggningar sparas i site/data/flags.json.
       - name: Hämta flaggningar från FI
+        id: flags
         continue-on-error: true
         timeout-minutes: 20
         run: python3 scripts/build-flags.py
 
+      - name: Larm om flaggningarna
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.flags.outcome }}
+          ALARM_TITLE: "Larm: flaggningarna från FI fungerar inte"
+          ALARM_SCRIPT: scripts/build-flags.py
+          ALARM_STEP: Hämta flaggningar från FI
+        run: |
+          python3 scripts/source-health.py flags "$RUNNER_TEMP/flags-health.json"
+          bash scripts/company-alarm.sh "$RUNNER_TEMP/flags-health.json"
+
       # Ägarna till börsbolagen (SCB) och antal aktieägare per bolag (Euroclears kvartalsstatistik, PDF). Sparas i site/data/owners.json.
       - name: Bygg ägarstatistik (SCB, Euroclear)
+        id: owners
         continue-on-error: true
         timeout-minutes: 10
         run: python3 scripts/build-owners.py
+
+      - name: Larm om ägarstatistiken
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.owners.outcome }}
+          ALARM_TITLE: "Larm: ägarstatistiken från SCB och Euroclear fungerar inte"
+          ALARM_SCRIPT: scripts/build-owners.py
+          ALARM_STEP: Bygg ägarstatistik (SCB, Euroclear)
+        run: |
+          python3 scripts/source-health.py owners "$RUNNER_TEMP/owners-health.json"
+          bash scripts/company-alarm.sh "$RUNNER_TEMP/owners-health.json"
 
       # Avkastning från Pensionsmyndighetens öppna fonddata (uppdateras varje vecka)
       - name: Hämta avkastning från Pensionsmyndigheten
