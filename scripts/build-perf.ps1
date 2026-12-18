@@ -9,7 +9,8 @@
 #>
 param(
   [string]$DataDir = "site/data",
-  [string]$Url = "https://static.pensionsmyndigheten.se/fond/fonddata.csv"
+  [string]$Url = "https://static.pensionsmyndigheten.se/fond/fonddata.csv",
+  [string]$CacheDir = ".cache"
 )
 
 $ErrorActionPreference = "Stop"
@@ -38,8 +39,33 @@ function NormFund($s) {
 }
 
 Write-Host "Avkastning: hämtar Pensionsmyndighetens fonddata"
+# Pensionsmyndighetens server svarar ibland inte alls. Tre försök, och annars används förra hämtningen ur .cache
+# (listan uppdateras bara varje vecka), så att sidan Risk och avkastning aldrig blir utan data.
+$cacheFile = Join-Path $CacheDir "fonddata.csv"
 $tmp = [System.IO.Path]::GetTempFileName()
-Invoke-WebRequest -Uri $Url -OutFile $tmp -UseBasicParsing -TimeoutSec 120
+$ok = $false
+for ($try = 1; $try -le 3 -and -not $ok; $try++) {
+  try {
+    Invoke-WebRequest -Uri $Url -OutFile $tmp -UseBasicParsing -TimeoutSec 90
+    if ((Get-Item $tmp).Length -gt 10000) { $ok = $true } else { Write-Host "  Försök $try`: för liten fil" }
+  } catch {
+    Write-Host "  Försök $try misslyckades: $($_.Exception.Message)"
+    if ($try -lt 3) { Start-Sleep -Seconds (20 * $try) }
+  }
+}
+if ($ok) {
+  New-Item -ItemType Directory -Force $CacheDir | Out-Null
+  Copy-Item $tmp $cacheFile -Force
+} elseif (Test-Path $cacheFile) {
+  Write-Host ("  Använder förra hämtningen från {0:yyyy-MM-dd}" -f (Get-Item $cacheFile).LastWriteTime)
+  Copy-Item $cacheFile $tmp -Force
+} else {
+  # Sista utvägen: den publicerade sajtens perf.json, så att publiceringen inte stoppas av en tillfälligt nere källa
+  Write-Host "  Ingen tidigare hämtning; behåller perf.json från den publicerade sajten"
+  Remove-Item $tmp
+  Invoke-WebRequest -Uri "https://www.fondinsyn.se/data/perf.json" -OutFile (Join-Path $DataDir "perf.json") -UseBasicParsing -TimeoutSec 60
+  exit 0
+}
 $text = [System.Text.Encoding]::GetEncoding(28591).GetString([System.IO.File]::ReadAllBytes($tmp))
 Remove-Item $tmp
 $lines = @($text -split "`r?`n" | Where-Object { $_ })
