@@ -4,7 +4,8 @@
     python3 scripts/source-health.py <källa> <hälsokollen.json>
 
 Källor: flags (FI:s flaggningar), owners (SCB och Euroclear), us-insider (Form 4), 13f (storförvaltarna),
-riksgalden (statsskulden, auktionerna och statslåneräntan). Skriver {"problems": [...]} som scripts/company-alarm.sh läser.
+riksgalden (statsskulden, auktionerna och statslåneräntan), us-owners (13D och 13G), nbim (oljefonden),
+ap (AP-fonderna) och macro (inflationen och kronan). Skriver {"problems": [...]} som scripts/company-alarm.sh läser.
 Gränserna är generösa: larmet ska betyda att något verkligen har slutat fungera, inte att en källa är sen en dag.
 """
 import json
@@ -142,12 +143,81 @@ def check_riksgalden():
     return p
 
 
+def check_us_owners():
+    p = []
+    d = load("us-owners.json")
+    built(d, "us-owners.json", p)
+    recent = d.get("recent") or []
+    if not recent:
+        p.append("us-owners.json har inga anmälningar")
+    else:
+        latest = max(r[0] for r in recent)
+        # 13D och 13G kommer varje vecka för de stora bolagen
+        if old(day(latest), 14):
+            p.append("Senaste 13D eller 13G är från %s" % latest)
+    return p
+
+
+def check_nbim():
+    p = []
+    d = load("nbim.json")
+    # Filen skrivs bara om när en ny lista finns, men "checked" sätts vid varje lyckad koll
+    c = d.get("checked") or d.get("built")
+    if not c or old(day(c), 3):
+        p.append("Oljefondens lista kontrollerades senast %s" % (c or "aldrig"))
+    periods = d.get("periods") or []
+    if not periods:
+        p.append("nbim.json har inga perioder")
+    elif old(day(periods[0]["date"]), 300):
+        # Halvårslistan kommer i augusti och februari
+        p.append("Oljefondens senaste lista gäller %s" % periods[0]["date"])
+    if len(d.get("companies") or []) < 50:
+        p.append("nbim.json har bara %d bolag" % len(d.get("companies") or []))
+    return p
+
+
+def check_ap():
+    p = []
+    d = load("ap.json")
+    built(d, "ap.json", p)
+    funds = {f["id"]: f for f in d.get("funds") or []}
+    for fid in ("ap2", "ap3", "ap4", "ap7"):
+        f = funds.get(fid)
+        if not f:
+            p.append("%s saknas i ap.json" % fid.upper())
+        elif old(day(f["date"]), 300 if fid != "ap7" else 200):
+            p.append("%s:s senaste lista gäller %s" % (fid.upper(), f["date"]))
+    return p
+
+
+def check_macro():
+    p = []
+    d = load("macro.json")
+    cpi = (d.get("cpi") or {}).get("kpif")
+    if not cpi or not cpi.get("points"):
+        p.append("KPIF saknas i macro.json")
+    elif old(month_end(cpi["points"][-1][0]), 75):
+        # SCB publicerar KPIF ungefär två veckor efter månaden
+        p.append("KPIF gäller %s" % cpi["points"][-1][0])
+    for k in ("kix", "eur", "usd"):
+        s = (d.get("fx") or {}).get(k)
+        if not s or not s.get("last"):
+            p.append("%s saknas i macro.json" % k.upper())
+        elif old(day(s["last"][0]), 10):
+            p.append("%s gäller %s" % (k.upper(), s["last"][0]))
+    return p
+
+
 CHECKS = {
     "flags": check_flags,
     "owners": check_owners,
     "us-insider": check_us_insider,
     "13f": check_13f,
     "riksgalden": check_riksgalden,
+    "us-owners": check_us_owners,
+    "nbim": check_nbim,
+    "ap": check_ap,
+    "macro": check_macro,
 }
 
 

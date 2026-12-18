@@ -1963,3 +1963,4 @@ b.opp { font-weight: 600; color: var(--fg); border-bottom: 2px solid var(--brand
   .stock-sum dl.many > div:nth-child(3n + 1)::before { display: none; }
   .stock-sum dl.many > div:nth-child(n + 4) { border-top: 1px solid var(--border); }
 }
+.sf-grid { margin-top: 28px; }
