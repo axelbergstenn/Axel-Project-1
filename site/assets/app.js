@@ -4962,7 +4962,7 @@
           items.push({ kind: "Blankare", label: h.name, sub: h.positions.length + " aktier blankade", href: holderHref(h.name) });
         });
       }
-      var pages = [["Sektorer", "/sektor/"], ["Insynshandel", "#/insyn"], ["Stora ägare och flaggningar", "#/flaggningar"], ["Stora ägare i USA (13D och 13G)", "#/flaggningar-usa"], ["Oljefonden och AP-fonderna", "#/statliga-fonder"], ["AP-fonderna", "#/statliga-fonder"], ["Inflationen och kronan", "#/makro"], ["Blankning i Norden (Norge, Danmark, Finland)", "#/blankning-norden"], ["Insynshandel i Finland", "#/insyn-finland"], ["Vem äger börsen", "#/agare"], ["Folkaktierna", "#/agare"], ["Storförvaltarna i USA (13F)", "#/storforvaltare"], ["Berkshire Hathaway", "#/storforvaltare/berkshire"], ["Norska oljefonden", "#/storforvaltare/norges"], ["Insynshandel i USA", "#/insyn-usa"], ["Statsskulden och statens auktioner", "#/makro"], ["Återköp av egna aktier", "#/aterkop"], ["Nyemissioner", "#/emissioner"], ["Bolagens rapporter och rapportkalender", "#/bolagsrapporter"], ["Börsens reaktion på rapporterna", "#/reaktioner"], ["Large Cap", "#/lista/large-cap"], ["Mid Cap", "#/lista/mid-cap"], ["Small Cap", "#/lista/small-cap"], ["First North", "#/lista/first-north"], ["Räntor", "#/rantor"], ["Räntefonder", "#/fonder/rantefonder"], ["Fondbolag", "#/fondbolag"],["Ordlista och vanliga frågor", "#/ordlista"], ["Blankning", "#/blankning"], ["Blankare", "#/blankare"], ["Kvartalsrapport", "#/rapport"], ["Uppköp", "#/uppkop"], ["Avgiftskollen", "#/avgifter"], ["Risk och avkastning", "#/risk"], ["Kända förvaltare", "#/forvaltare"], ["Min fondportfölj", "#/portfolj"], ["Jämför fonder", "#/jamfor"], ["Om datan", "#/om"], ["Kontakt", "#/kontakt"]];
+      var pages = [["Sektorer", "/sektor/"], ["Insynshandel", "#/insyn"], ["Stora ägare och flaggningar", "#/flaggningar"], ["Stora ägare i USA (13D och 13G)", "#/flaggningar-usa"], ["Oljefonden och AP-fonderna", "#/statliga-fonder"], ["AP-fonderna", "#/statliga-fonder"], ["Inflationen och kronan", "#/rantor"], ["Blankning i Norden (Norge, Danmark, Finland)", "#/blankning-norden"], ["Insynshandel i Finland", "#/insyn-finland"], ["Vem äger börsen", "#/agare"], ["Folkaktierna", "#/agare"], ["Storförvaltarna i USA (13F)", "#/storforvaltare"], ["Berkshire Hathaway", "#/storforvaltare/berkshire"], ["Norska oljefonden", "#/storforvaltare/norges"], ["Insynshandel i USA", "#/insyn-usa"], ["Statsskulden och statens auktioner", "#/rantor"], ["Återköp av egna aktier", "#/aterkop"], ["Nyemissioner", "#/emissioner"], ["Bolagens rapporter och rapportkalender", "#/bolagsrapporter"], ["Börsens reaktion på rapporterna", "#/reaktioner"], ["Large Cap", "#/lista/large-cap"], ["Mid Cap", "#/lista/mid-cap"], ["Small Cap", "#/lista/small-cap"], ["First North", "#/lista/first-north"], ["Räntor", "#/rantor"], ["Räntefonder", "#/fonder/rantefonder"], ["Fondbolag", "#/fondbolag"],["Ordlista och vanliga frågor", "#/ordlista"], ["Blankning", "#/blankning"], ["Blankare", "#/blankare"], ["Kvartalsrapport", "#/rapport"], ["Uppköp", "#/uppkop"], ["Avgiftskollen", "#/avgifter"], ["Risk och avkastning", "#/risk"], ["Kända förvaltare", "#/forvaltare"], ["Min fondportfölj", "#/portfolj"], ["Jämför fonder", "#/jamfor"], ["Om datan", "#/om"], ["Kontakt", "#/kontakt"]];
       pages.forEach(function (pg) { if (scoreMatch(pg[0], q) >= 0) items.push({ kind: "Sidor", label: pg[0], sub: "", href: pg[1] }); });
       // Inga exakta träffar: sök igen med stavfel tillåtna
       if (!items.length && !search.fuzzy) { search.fuzzy = true; try { runSearch(); } finally { search.fuzzy = false; } return; }
@@ -7005,7 +7005,7 @@
       '<a href="#/insyn-usa">Insynshandel i USA</a> · <a href="#/storforvaltare">Storförvaltarna</a></p>' +
       "<p>Oljefondens innehav kommer från Norges Bank Investment Management, AP2:s, AP3:s och AP4:s från fondernas egna innehavslistor och AP7 Aktiefonds från Finansinspektionen. " +
       "Stora ägare i amerikanska bolag kommer från anmälningarna till SEC (Schedule 13D och 13G), inflationen från SCB och kronans kurs från Riksbanken. " +
-      '<a href="#/statliga-fonder">Oljefonden och AP-fonderna</a> · <a href="#/flaggningar-usa">Stora ägare i USA</a> · <a href="#/makro">Inflationen och kronan</a></p>' +
+      '<a href="#/statliga-fonder">Oljefonden och AP-fonderna</a> · <a href="#/flaggningar-usa">Stora ägare i USA</a> · <a href="#/rantor">Inflationen och kronan</a></p>' +
       "<p>Blankningen i Norge, Danmark och Finland kommer från tillsynsmyndigheternas register (Finanstilsynet i Norge och Danmark, Finanssivalvonta i Finland), och insynshandeln i Finland från bolagens anmälningar på Nasdaq Helsingfors. " +
       '<a href="#/blankning-norden">Blankning i Norden</a> · <a href="#/insyn-finland">Insynshandel i Finland</a></p>' +
       "<p>Informationen på sidan är inte investeringsrådgivning.</p></div>";
@@ -7148,16 +7148,6 @@
     }).join("") + "</div>";
   }
 
-  function viewMacro() {
-    document.title = "Inflationen, kronan och statsskulden – Fondinsyn";
-    var head = '<div class="page-head"><h1>Inflationen och kronan</h1><p class="meta lead">Inflationen mot Riksbankens styrränta, kronans kurs och statens upplåning. ' +
-      "Ur SCB, Riksbanken och Riksgälden, uppdaterat varje dag.</p></div>";
-    var hasMarket = needMarketRates();
-    if (!hasMarket && !failed("rates-market")) return head + loadingBlock("Laddar…");
-    return head + ratesMacroSection() + ratesDebtSection() +
-      '<p class="desc section-gap">Marknadsräntorna och vad fonderna äger för räntepapper finns på <a href="#/rantor">Räntor</a>.</p>';
-  }
-
   function viewRates() {
     document.title = "Räntor och räntefonder – Fondinsyn";
     var head = '<div class="page-head"><h1>Räntor</h1><p class="meta lead">Marknadsräntorna från Riksbanken och vad svenska fonder äger för räntepapper: ' +
@@ -7244,7 +7234,8 @@
       html += '<section class="block section-gap"><div class="block-head"><h2>Räntefonder</h2><a class="note" href="#/fonder/rantefonder">Alla ' + int(rf.length) + " räntefonder</a></div>" +
         table("rate-funds", rateFundCols(), rf, { static: true, limit: 10, expand: true }) + "</section>";
     }
-    html += '<p class="desc section-gap">Inflationen, kronan och statens upplåning finns på <a href="#/makro">Inflationen och kronan</a>.</p>';
+    html += ratesMacroSection();
+    html += ratesDebtSection();
     html += '<section class="block section-gap"><div class="block-head"><h2>Så räknas det</h2></div><div class="text-block">' +
       "<p>Fondbolagen rapporterar varje kvartal alla sina innehav till Finansinspektionen, även obligationer och certifikat. Nettoköpet är förändringen i nominellt belopp " +
       "gånger värdet per nominell krona vid kvartalets slut. Papper som förfallit under kvartalet (" + bigSek(r.totals.matured) + " i " + Q + ") räknas inte som sålda.</p>" +
@@ -7435,7 +7426,6 @@
       ["agare", "Vem äger börsen", "#/agare"], ["flaggningar", "Stora ägare", "#/flaggningar"], ["statliga-fonder", "Oljefonden och AP-fonderna", "#/statliga-fonder"], ["storforvaltare", "Storförvaltarna", "#/storforvaltare"],
       ["insyn", "Insynshandel", "#/insyn"], ["blankning", "Blankning", "#/blankning"], ["aterkop", "Återköp", "#/aterkop"], ["emissioner", "Nyemissioner", "#/emissioner"], ["uppkop", "Uppköp", "#/uppkop"]],
       cols: [["Aktierna", ["aktier", "sektor", "lista", "bolagsrapporter"]], ["Ägarna", ["agare", "flaggningar", "statliga-fonder", "storforvaltare"]], ["Affärer", ["insyn", "blankning", "aterkop", "emissioner", "uppkop"]]] },
-    makro: { label: "Makro", items: [["rantor", "Räntor", "#/rantor"], ["makro", "Inflationen och kronan", "#/makro"], ["rantefonder", "Räntefonder", "#/fonder/rantefonder"]] },
     fonder: { label: "Fonder", items: [["fonder", "Alla fonder", "#/fonder"], ["fondbolag", "Fondbolag", "#/fondbolag"], ["forvaltare", "Kända förvaltare", "#/forvaltare"], ["jamfor", "Jämför fonder", "#/jamfor"],
       ["sparande", "Fondsparandet", "#/sparande"], ["avgifter", "Avgiftskollen", "#/avgifter"], ["risk", "Risk och avkastning", "#/risk"], ["agarandel", "Fondernas ägarandel", "#/agarandel"]],
       cols: [["Fonderna", ["fonder", "fondbolag", "forvaltare", "jamfor"]], ["Sparandet och avgifterna", ["sparande", "avgifter", "risk", "agarandel"]]] },
@@ -7444,11 +7434,10 @@
   // Sidor som hör till en avdelning i menyraden (blankning, uppköp och insynshandel under Aktier, ägarandel och sparande under Fonder, emittenterna under Räntor)
   var PAGE_SECTION = { aktie: "aktier", sektor: "aktier", bolagsrapporter: "aktier", reaktioner: "aktier", lista: "aktier", aterkop: "aktier", emissioner: "aktier", flaggningar: "aktier", "flaggningar-usa": "aktier", "statliga-fonder": "aktier", agare: "aktier", storforvaltare: "aktier", "insyn-usa": "aktier", "insyn-finland": "aktier", "blankning-norden": "aktier", insyn: "aktier", blankning: "aktier", blankare: "aktier", uppkop: "aktier", rantor: "rantor", emittent: "rantor",
     fond: "fonder", fondbolag: "fonder", sparande: "fonder", agarandel: "fonder", forvaltare: "fonder", avgifter: "fonder", risk: "fonder", jamfor: "fonder",
-    rantor: "makro", emittent: "makro", makro: "makro",
     ordlista: "om", kontakt: "om", metod: "om", data: "om" };
   // Aktier, Fonder och Om i menyraden fälls ut med avdelningens sidor, i stället för en rad med flikar på sidan
   // (på mobilen, där menyraden saknas, finns sidorna kvar i en rullgardin överst på sidan)
-  var DD_SECTIONS = { aktier: 1, makro: 1, fonder: 1, om: 1 };
+  var DD_SECTIONS = { aktier: 1, fonder: 1, om: 1 };
   // Beskrivningarna tas ur menyn (#moreMenu); de här sidorna har ingen beskrivning där
   var DD_DESC = { om: "Källorna och hur allt räknas", metod: "Definitioner, uppskattningar och begränsningar", ordlista: "Begreppen förklarade", data: "Ladda ner datan som CSV och JSON", kontakt: "Frågor, fel i datan och idéer" };
   Object.keys(DD_SECTIONS).forEach(function (key) {
@@ -7483,7 +7472,7 @@
 
   // Kvartalsrapporten har egna flikar för marknaden
   var MARKET_PAGES = { oversikt: 1, aktier: 1, fonder: 1, fondbolag: 1 };
-  var NO_SUBBAR = { makro: 1, "blankning-norden": 1, "insyn-finland": 1, flaggningar: 1, "flaggningar-usa": 1, "statliga-fonder": 1, agare: 1, storforvaltare: 1, "insyn-usa": 1, risk: 1, insyn: 1, blankning: 1, blankare: 1, uppkop: 1, sparande: 1, rantor: 1, emittent: 1, om: 1, metod: 1, ordlista: 1, kontakt: 1, finnsinte: 1, data: 1, integritet: 1 };
+  var NO_SUBBAR = { "blankning-norden": 1, "insyn-finland": 1, flaggningar: 1, "flaggningar-usa": 1, "statliga-fonder": 1, agare: 1, storforvaltare: 1, "insyn-usa": 1, risk: 1, insyn: 1, blankning: 1, blankare: 1, uppkop: 1, sparande: 1, rantor: 1, emittent: 1, om: 1, metod: 1, ordlista: 1, kontakt: 1, finnsinte: 1, data: 1, integritet: 1 };
   // #/fonder/rantefonder öppnar fondlistan filtrerad på en fondtyp
   var FUND_TYPE_SLUGS = { aktiefonder: "equity", rantefonder: "rante", blandfonder: "bland", fondandelsfonder: "fof", indexfonder: "index" };
 
@@ -7543,7 +7532,6 @@
       case "om": html = viewAbout(); break;
       case "kontakt": html = viewContact(); break;
       case "rantor": html = viewRates(); break;
-      case "makro": html = viewMacro(); break;
       case "dubbelsignal": location.replace("#/insyn"); return;
       case "sparande": html = viewSavings(); break;
       case "agarandel": html = viewOwnership(); break;

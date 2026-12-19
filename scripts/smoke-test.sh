@@ -46,7 +46,6 @@ ROUTES=(
   "/sparande/|sparande"
   "/agarandel/|agarandel"
   "/rantor/|rantor"
-  "/makro/|makro"
   "/statliga-fonder/|statliga-fonder"
   "/blankning-norden/|blankning-norden"
   "/insyn-finland/|insyn-finland"

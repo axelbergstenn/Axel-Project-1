@@ -2280,17 +2280,6 @@ Page "flaggningar-usa/" "flaggningar-usa" "Stora ägare i amerikanska aktier –
   "Vilka ägare har mer än 5 % i amerikanska bolag som svenska fonder äger? De senaste anmälningarna till SEC på Schedule 13D och 13G, från aktiva och passiva ägare." `
   $defaultImg $uoContent -Crumbs @("Stora ägare i USA", "flaggningar-usa/")
 
-# Inflationen och kronan (scripts/build-macro.py och build-riksgalden.py), ritas av appen
-$mkContent = '<div class="page-head"><h1>Inflationen och kronan</h1><p class="meta lead">Inflationen mot Riksbankens styrränta, kronans kurs och statens upplåning. Ur SCB, Riksbanken och Riksgälden, uppdaterat varje dag.</p></div>'
-$mk = NewsJson "macro.json"
-if ($mk -and $mk.cpi.kpif) {
-  $kp = @($mk.cpi.kpif.points)[-1]
-  $mkContent += '<p class="desc section-gap">KPIF-inflationen var ' + (Fmt ([double]$kp[1]) 1) + ' procent i ' + (Esc ([string]$kp[0]).Replace("M", "-")) + '. Riksbankens mål är 2 procent.</p>'
-}
-Page "makro/" "makro" "Inflationen, kronan och statsskulden | Fondinsyn" `
-  "KPIF-inflationen mot Riksbankens styrränta och målet på 2 procent, kronans kurs mot euron och dollarn, kronindex KIX och statsskulden. Uppdaterat varje dag." `
-  $defaultImg $mkContent -Crumbs @("Inflationen och kronan", "makro/")
-
 # Blankning i Norden (scripts/build-nordic-shorts.py)
 $nsContent = '<div class="page-head"><h1>Blankning i Norden</h1><p class="meta lead">Vilka aktier i Norge, Danmark och Finland som blankas mest, ur tillsynsmyndigheternas register.</p></div>'
 $ns = NewsJson "shorts-nordic.json"
@@ -2565,7 +2554,7 @@ $sb = New-Object System.Text.StringBuilder
 # Sidor som byggs om med ny data varje dag (insynshandel, blankning, pressmeddelanden, räntor) får dagens datum,
 # resten datumet då kvartalets data byggdes. Då läser sökmotorerna om de sidor som faktiskt ändrats.
 $today = (Get-Date).ToString("yyyy-MM-dd")
-$dailyRe = '^' + [regex]::Escape($BaseUrl) + '/((insyn|insyn-usa|insyn-finland|blankning|blankning-norden|blankare|aterkop|emissioner|flaggningar|flaggningar-usa|statliga-fonder|agare|bolagsrapporter|reaktioner|rantor|makro|uppkop)/|lista/|$)'
+$dailyRe = '^' + [regex]::Escape($BaseUrl) + '/((insyn|insyn-usa|insyn-finland|blankning|blankning-norden|blankare|aterkop|emissioner|flaggningar|flaggningar-usa|statliga-fonder|agare|bolagsrapporter|reaktioner|rantor|uppkop)/|lista/|$)'
 foreach ($u in ($sitemap | Sort-Object -Unique)) {
   $mod = if ($u -match $dailyRe) { $today } else { $qMeta.built }
   [void]$sb.Append("<url><loc>" + (Esc $u) + "</loc><lastmod>" + $mod + "</lastmod></url>`n")
