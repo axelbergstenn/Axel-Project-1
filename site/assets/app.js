@@ -7423,17 +7423,17 @@
   var SECTIONS = {
     // Ordningen i items är ordningen i rullgardinen på mobilen; cols är spalterna i den utfällda menyn i menyraden
     aktier: { label: "Aktier och marknad", items: [["aktier", "Alla aktier", "#/aktier"], ["sektor", "Sektorer", "/sektor/"], ["lista", "Börslistor", "#/lista/large-cap"], ["bolagsrapporter", "Bolagens rapporter", "#/bolagsrapporter"],
-      ["agare", "Vem äger börsen", "#/agare"], ["flaggningar", "Stora ägare", "#/flaggningar"], ["statliga-fonder", "Oljefonden och AP-fonderna", "#/statliga-fonder"], ["storforvaltare", "Storförvaltarna", "#/storforvaltare"],
+      ["agare", "Vem äger börsen", "#/agare"], ["flaggningar", "Stora ägare", "#/flaggningar"], ["statliga-fonder", "Oljefonden och AP-fonderna", "#/statliga-fonder"], ["storforvaltare", "Storförvaltarna", "#/storforvaltare"], ["agarandel", "Fondernas ägarandel", "#/agarandel"],
       ["insyn", "Insynshandel", "#/insyn"], ["blankning", "Blankning", "#/blankning"], ["aterkop", "Återköp", "#/aterkop"], ["emissioner", "Nyemissioner", "#/emissioner"], ["uppkop", "Uppköp", "#/uppkop"]],
-      cols: [["Aktierna", ["aktier", "sektor", "lista", "bolagsrapporter"]], ["Ägarna", ["agare", "flaggningar", "statliga-fonder", "storforvaltare"]], ["Affärer", ["insyn", "blankning", "aterkop", "emissioner", "uppkop"]]] },
+      cols: [["Aktierna", ["aktier", "sektor", "lista", "bolagsrapporter"]], ["Ägarna", ["agare", "agarandel", "flaggningar", "statliga-fonder", "storforvaltare"]], ["Affärer", ["insyn", "blankning", "aterkop", "emissioner", "uppkop"]]] },
     fonder: { label: "Fonder", items: [["fonder", "Alla fonder", "#/fonder"], ["fondbolag", "Fondbolag", "#/fondbolag"], ["forvaltare", "Kända förvaltare", "#/forvaltare"], ["jamfor", "Jämför fonder", "#/jamfor"],
-      ["sparande", "Fondsparandet", "#/sparande"], ["avgifter", "Avgiftskollen", "#/avgifter"], ["risk", "Risk och avkastning", "#/risk"], ["agarandel", "Fondernas ägarandel", "#/agarandel"]],
-      cols: [["Fonderna", ["fonder", "fondbolag", "forvaltare", "jamfor"]], ["Sparandet och avgifterna", ["sparande", "avgifter", "risk", "agarandel"]]] },
+      ["sparande", "Fondsparandet", "#/sparande"], ["avgifter", "Avgiftskollen", "#/avgifter"], ["risk", "Risk och avkastning", "#/risk"]],
+      cols: [["Fonderna", ["fonder", "fondbolag", "forvaltare", "jamfor"]], ["Sparandet och avgifterna", ["sparande", "avgifter", "risk"]]] },
     om: { label: "Om Fondinsyn", items: [["om", "Om datan", "#/om"], ["metod", "Metodrapport", "#/metod"], ["ordlista", "Ordlista", "#/ordlista"], ["data", "Data och API", "/oppen-data/"], ["kontakt", "Kontakt", "#/kontakt"]] }
   };
   // Sidor som hör till en avdelning i menyraden (blankning, uppköp och insynshandel under Aktier, ägarandel och sparande under Fonder, emittenterna under Räntor)
   var PAGE_SECTION = { aktie: "aktier", sektor: "aktier", bolagsrapporter: "aktier", reaktioner: "aktier", lista: "aktier", aterkop: "aktier", emissioner: "aktier", flaggningar: "aktier", "flaggningar-usa": "aktier", "statliga-fonder": "aktier", agare: "aktier", storforvaltare: "aktier", "insyn-usa": "aktier", "insyn-finland": "aktier", "blankning-norden": "aktier", insyn: "aktier", blankning: "aktier", blankare: "aktier", uppkop: "aktier", rantor: "rantor", emittent: "rantor",
-    fond: "fonder", fondbolag: "fonder", sparande: "fonder", agarandel: "fonder", forvaltare: "fonder", avgifter: "fonder", risk: "fonder", jamfor: "fonder",
+    fond: "fonder", fondbolag: "fonder", sparande: "fonder", agarandel: "aktier", forvaltare: "fonder", avgifter: "fonder", risk: "fonder", jamfor: "fonder",
     ordlista: "om", kontakt: "om", metod: "om", data: "om" };
   // Aktier, Fonder och Om i menyraden fälls ut med avdelningens sidor, i stället för en rad med flikar på sidan
   // (på mobilen, där menyraden saknas, finns sidorna kvar i en rullgardin överst på sidan)
