@@ -2280,6 +2280,57 @@ Page "flaggningar-usa/" "flaggningar-usa" "Stora ägare i amerikanska aktier –
   "Vilka ägare har mer än 5 % i amerikanska bolag som svenska fonder äger? De senaste anmälningarna till SEC på Schedule 13D och 13G, från aktiva och passiva ägare." `
   $defaultImg $uoContent -Crumbs @("Stora ägare i USA", "flaggningar-usa/")
 
+# Inflationen och kronan (scripts/build-macro.py och build-riksgalden.py), ritas av appen
+$mkContent = '<div class="page-head"><h1>Inflationen och kronan</h1><p class="meta lead">Inflationen mot Riksbankens styrränta, kronans kurs och statens upplåning. Ur SCB, Riksbanken och Riksgälden, uppdaterat varje dag.</p></div>'
+$mk = NewsJson "macro.json"
+if ($mk -and $mk.cpi.kpif) {
+  $kp = @($mk.cpi.kpif.points)[-1]
+  $mkContent += '<p class="desc section-gap">KPIF-inflationen var ' + (Fmt ([double]$kp[1]) 1) + ' procent i ' + (Esc ([string]$kp[0]).Replace("M", "-")) + '. Riksbankens mål är 2 procent.</p>'
+}
+Page "makro/" "makro" "Inflationen, kronan och statsskulden | Fondinsyn" `
+  "KPIF-inflationen mot Riksbankens styrränta och målet på 2 procent, kronans kurs mot euron och dollarn, kronindex KIX och statsskulden. Uppdaterat varje dag." `
+  $defaultImg $mkContent -Crumbs @("Inflationen och kronan", "makro/")
+
+# Blankning i Norden (scripts/build-nordic-shorts.py)
+$nsContent = '<div class="page-head"><h1>Blankning i Norden</h1><p class="meta lead">Vilka aktier i Norge, Danmark och Finland som blankas mest, ur tillsynsmyndigheternas register.</p></div>'
+$ns = NewsJson "shorts-nordic.json"
+if ($ns) {
+  $rows = NewList
+  $all = NewList
+  foreach ($cc in @("no", "dk", "fi")) {
+    $c = $ns.countries.$cc
+    if (-not $c) { continue }
+    $land = @{ no = "Norge"; dk = "Danmark"; fi = "Finland" }[$cc]
+    foreach ($r in @($c.aggregate)) { $all.Add(@($r, $land)) }
+  }
+  foreach ($x in @($all | Sort-Object { -[double]$_[0][2] } | Select-Object -First 30)) {
+    $r = $x[0]
+    $name = $(if ($wName[[string]$r[1]]) { UsLink $r[1] } else { Esc $r[0] })
+    $rows.Add(@($name, $x[1], ((Fmt ([double]$r[2]) 2) + " %"), (Esc (ShortDay $r[3]))))
+  }
+  if ($rows.Count) { $nsContent += Block "Mest blankade" (Table @("Bolag", "Land", "Blankat", "Senast") $rows -Left 2) "section-gap" }
+  $nsContent += '<p class="desc section-gap">Källor: Finanstilsynet (Norge), Finanstilsynet (Danmark) och Finanssivalvonta (Finland). ' + (A "/#/om" "Mer om datan") + "</p>"
+}
+Page "blankning-norden/" "blankning-norden" "Blankning i Norge, Danmark och Finland – mest blankade aktier | Fondinsyn" `
+  "Vilka nordiska aktier blankas mest? Korta positioner i norska, danska och finska bolag ur tillsynsmyndigheternas register, uppdaterat varje dag." `
+  $defaultImg $nsContent -Crumbs @("Blankning i Norden", "blankning-norden/")
+
+# Insynshandel i Finland (scripts/build-fi-insider.py)
+$fiContent = '<div class="page-head"><h1>Insynshandel i Finland</h1><p class="meta lead">Köp och sälj av styrelse och ledning i de finska bolag som svenska fonder äger. Ur bolagens anmälningar på Nasdaq Helsingfors.</p></div>'
+$fiIns = NewsJson "insider-fi.json"
+if ($fiIns -and @($fiIns.rows).Count) {
+  $rows = NewList
+  foreach ($r in @($fiIns.rows | Select-Object -First 30)) {
+    $kind = $(if ($r[5] -eq "B") { "Köp" } else { "Sälj" })
+    $rows.Add(@((UsLink $r[2]), (Esc $r[3]), $kind, ((Fmt ([double]$r[9] / 1e3) 0) + " tusen euro"), (Esc (ShortDay $r[1]))))
+  }
+  $fiContent += Block "Senaste affärerna" (Table @("Bolag", "Person", "Typ", "Värde", "Datum") $rows -Left 3) "section-gap"
+  $fiContent += '<p class="desc section-gap">Källa: bolagens anmälningar enligt EU:s marknadsmissbruksförordning på Nasdaq Helsingfors. Bara köp och sälj av aktier. ' + (A "/#/om" "Mer om datan") + "</p>"
+}
+Page "insyn-finland/" "insyn-finland" "Insynshandel i finska aktier – ledningens köp och sälj | Fondinsyn" `
+  "Vad vd, styrelse och ledning köper och säljer i finska bolag som svenska fonder äger. Ur anmälningarna på Nasdaq Helsingfors, de senaste 120 dagarna." `
+  $defaultImg $fiContent -Crumbs @("Insynshandel i Finland", "insyn-finland/")
+
 # Avgiftskollen: indexnära aktiefonder med hög avgift (samma regler som viewFees i app.js)
 $closet =@($infos | Where-Object { $_.aum -ge 100e6 -and (Category $_) -eq "closet" } | Sort-Object { -($_.aum * $_.feeMax) })
 if ($closet.Count) {
@@ -2514,7 +2565,7 @@ $sb = New-Object System.Text.StringBuilder
 # Sidor som byggs om med ny data varje dag (insynshandel, blankning, pressmeddelanden, räntor) får dagens datum,
 # resten datumet då kvartalets data byggdes. Då läser sökmotorerna om de sidor som faktiskt ändrats.
 $today = (Get-Date).ToString("yyyy-MM-dd")
-$dailyRe = '^' + [regex]::Escape($BaseUrl) + '/((insyn|insyn-usa|blankning|blankare|aterkop|emissioner|flaggningar|flaggningar-usa|statliga-fonder|agare|bolagsrapporter|reaktioner|rantor|uppkop)/|lista/|$)'
+$dailyRe = '^' + [regex]::Escape($BaseUrl) + '/((insyn|insyn-usa|insyn-finland|blankning|blankning-norden|blankare|aterkop|emissioner|flaggningar|flaggningar-usa|statliga-fonder|agare|bolagsrapporter|reaktioner|rantor|makro|uppkop)/|lista/|$)'
 foreach ($u in ($sitemap | Sort-Object -Unique)) {
   $mod = if ($u -match $dailyRe) { $today } else { $qMeta.built }
   [void]$sb.Append("<url><loc>" + (Esc $u) + "</loc><lastmod>" + $mod + "</lastmod></url>`n")

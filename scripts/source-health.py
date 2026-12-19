@@ -208,6 +208,31 @@ def check_macro():
     return p
 
 
+def check_nordic_shorts():
+    p = []
+    d = load("shorts-nordic.json")
+    built(d, "shorts-nordic.json", p)
+    names = {"no": "Norge", "dk": "Danmark", "fi": "Finland"}
+    for cc, n in names.items():
+        c = (d.get("countries") or {}).get(cc)
+        if not c or not c.get("aggregate"):
+            p.append("Blankningen i %s saknas" % n)
+        elif old(day(c["built"][:10]), 4):
+            p.append("Blankningen i %s hämtades senast %s" % (n, c["built"]))
+    return p
+
+
+def check_fi_insider():
+    p = []
+    d = load("insider-fi.json")
+    built(d, "insider-fi.json", p)
+    if not d.get("rows"):
+        p.append("Inga affärer i insider-fi.json")
+    elif old(day(d["rows"][0][0]), 21):
+        p.append("Senaste insynsaffären i Finland publicerades %s" % d["rows"][0][0])
+    return p
+
+
 CHECKS = {
     "flags": check_flags,
     "owners": check_owners,
@@ -218,6 +243,8 @@ CHECKS = {
     "nbim": check_nbim,
     "ap": check_ap,
     "macro": check_macro,
+    "nordic-shorts": check_nordic_shorts,
+    "fi-insider": check_fi_insider,
 }
 
 

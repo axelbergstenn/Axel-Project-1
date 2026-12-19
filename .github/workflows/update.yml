@@ -268,6 +268,45 @@ jobs:
           python3 scripts/source-health.py macro "$RUNNER_TEMP/macro-health.json"
           bash scripts/company-alarm.sh "$RUNNER_TEMP/macro-health.json"
 
+      # Blankning i Norge, Danmark och Finland ur tillsynsmyndigheternas register. Danmark visar bara läget just nu,
+      # så historiken byggs upp i den committade site/data/shorts-nordic.json.
+      - name: Hämta blankningen i Norden
+        id: nordic_shorts
+        continue-on-error: true
+        timeout-minutes: 5
+        run: python3 scripts/build-nordic-shorts.py
+
+      - name: Larm om blankningen i Norden
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.nordic_shorts.outcome }}
+          ALARM_TITLE: "Larm: blankningen i Norden fungerar inte"
+          ALARM_SCRIPT: scripts/build-nordic-shorts.py
+          ALARM_STEP: Hämta blankningen i Norden
+        run: |
+          python3 scripts/source-health.py nordic-shorts "$RUNNER_TEMP/nordic-shorts-health.json"
+          bash scripts/company-alarm.sh "$RUNNER_TEMP/nordic-shorts-health.json"
+
+      # Insynshandel i Finland ur bolagens anmälningar på Nasdaq Helsingfors (läget i data/fi-insider-state.json)
+      - name: Hämta insynshandeln i Finland
+        id: fi_insider
+        continue-on-error: true
+        timeout-minutes: 15
+        run: python3 scripts/build-fi-insider.py
+
+      - name: Larm om insynshandeln i Finland
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.fi_insider.outcome }}
+          ALARM_TITLE: "Larm: insynshandeln i Finland fungerar inte"
+          ALARM_SCRIPT: scripts/build-fi-insider.py
+          ALARM_STEP: Hämta insynshandeln i Finland
+        run: |
+          python3 scripts/source-health.py fi-insider "$RUNNER_TEMP/fi-insider-health.json"
+          bash scripts/company-alarm.sh "$RUNNER_TEMP/fi-insider-health.json"
+
       # Nya uppköpserbjudanden samma dag som de lämnas, ur pressmeddelandena på MFN (FI:s erbjudandehandling kommer
       # veckor senare). Läser de senaste dagarnas pressmeddelanden, så det räcker att köra tre gånger om dagen.
       - name: Hämta nya bud från MFN
