@@ -5,7 +5,8 @@
 
 Källor: flags (FI:s flaggningar), owners (SCB och Euroclear), us-insider (Form 4), 13f (storförvaltarna),
 riksgalden (statsskulden, auktionerna och statslåneräntan), us-owners (13D och 13G), macro (inflationen och kronan),
-nordic-shorts (blankningen i Norden) och fi-insider (insynshandeln i Finland). Skriver {"problems": [...]} som scripts/company-alarm.sh läser.
+nordic-shorts (blankningen i Norden), fi-insider (insynshandeln i Finland), cash (fondernas kassa)
+och index-changes (indexändringarna). Skriver {"problems": [...]} som scripts/company-alarm.sh läser.
 Gränserna är generösa: larmet ska betyda att något verkligen har slutat fungera, inte att en källa är sen en dag.
 """
 import json
@@ -201,6 +202,38 @@ def check_fi_insider():
     return p
 
 
+def check_cash():
+    p = []
+    d = load("cash.json")
+    qs = d.get("quarters") or []
+    if len(qs) < 8:
+        p.append("cash.json har bara %d kvartal" % len(qs))
+    # Kassan ska finnas för samma kvartal som fondinnehaven (filen skrivs bara om när siffrorna ändras)
+    latest = load("index.json")["quarters"][0]["id"]
+    if qs and qs[-1]["q"] < latest:
+        p.append("Kassan finns bara till %s men fondinnehaven till %s" % (qs[-1]["q"], latest))
+    if not (d.get("latest") or {}).get("funds"):
+        p.append("cash.json saknar fonderna för senaste kvartalet")
+    return p
+
+
+def check_index_changes():
+    p = []
+    d = load("index-changes.json")
+    built(d, "index-changes.json", p)
+    reviews = d.get("reviews") or []
+    if not reviews:
+        p.append("index-changes.json har inga indexöversyner")
+    # Nasdaq meddelar översynerna i slutet av maj och november; tio dagar in i juni och december ska båda finnas
+    for m in (6, 12):
+        if TODAY.month == m and TODAY.day >= 10 or TODAY.month == m + 1:
+            want = "%d-%02d" % (TODAY.year, m)
+            for ix in ("OMXS30", "OMXSB"):
+                if not any(r["index"] == ix and r["effective"][:7] == want for r in reviews):
+                    p.append("Översynen av %s som gäller från %s saknas" % (ix, want))
+    return p
+
+
 CHECKS = {
     "flags": check_flags,
     "owners": check_owners,
@@ -211,6 +244,8 @@ CHECKS = {
     "macro": check_macro,
     "nordic-shorts": check_nordic_shorts,
     "fi-insider": check_fi_insider,
+    "cash": check_cash,
+    "index-changes": check_index_changes,
 }
 
 

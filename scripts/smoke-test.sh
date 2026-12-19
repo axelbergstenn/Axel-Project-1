@@ -48,6 +48,8 @@ ROUTES=(
   "/rantor/|rantor"
   "/blankning-norden/|blankning-norden"
   "/insyn-finland/|insyn-finland"
+  "/kassa/|kassa"
+  "/indexandringar/|indexandringar"
   "/metod/|metod"
   "/ordlista/|ordlista"
   "/sektor/|sektor"

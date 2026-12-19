@@ -1,0 +1,351 @@
+{
+ "reviews": [
+  {
+   "index": "OMXSB",
+   "announced": "2026-11-23",
+   "effective": "2026-12-01",
+   "src": "https://mondovisione.com/news/nasdaq-announces-semi-annual-changes-to-omx-stockholm-benchmark-index-20261123",
+   "add": [
+    [
+     "AcadeMedia AB",
+     "ACAD",
+     "SE0007897079"
+    ],
+    [
+     "Ambea AB",
+     "AMBEA",
+     "SE0009663826"
+    ],
+    [
+     "Billerud Aktiebolag",
+     "BILL",
+     "SE0000862997"
+    ],
+    [
+     "Logistea AB ser. B",
+     "LOGI B",
+     "SE0017131337"
+    ],
+    [
+     "Lundin Mining Corporation",
+     "LUMI",
+     "CA5503721063"
+    ],
+    [
+     "Sagax AB D",
+     "SAGA D",
+     "SE0009161052"
+    ],
+    [
+     "Sampo Plc A",
+     "SAMPO SEK",
+     "FI4000552500"
+    ],
+    [
+     "Storytel AB ser. B",
+     "STORY B",
+     "SE0007439443"
+    ],
+    [
+     "Vitec Software Group AB ser. B",
+     "VIT B",
+     "SE0007871363"
+    ],
+    [
+     "Verisure plc",
+     "VSURE",
+     "GB00BVMN1558"
+    ]
+   ],
+   "remove": [
+    [
+     "Alleima AB",
+     "ALLEI",
+     "SE0017615644"
+    ],
+    [
+     "Attendo AB",
+     "ATT",
+     "SE0007666110"
+    ],
+    [
+     "BioArctic AB ser. B",
+     "BIOA B",
+     "SE0010323311"
+    ],
+    [
+     "Gränges AB",
+     "GRNG",
+     "SE0006288015"
+    ],
+    [
+     "Munters Group AB",
+     "MTRS",
+     "SE0009806607"
+    ],
+    [
+     "Platzer Fastigheter Holding AB ser. B",
+     "PLZA B",
+     "SE0004977692"
+    ]
+   ]
+  },
+  {
+   "index": "OMXS30",
+   "announced": "2026-11-23",
+   "effective": "2026-12-01",
+   "src": "https://mondovisione.com/news/nasdaq-announces-semi-annual-changes-to-omx-stockholm-30-index-20261123",
+   "add": [
+    [
+     "Swedish Orphan Biovitrum AB",
+     "SOBI",
+     "SE0000872095"
+    ]
+   ],
+   "remove": [
+    [
+     "Lifco AB Ser. B",
+     "LIFCO B",
+     "SE0015949201"
+    ]
+   ]
+  },
+  {
+   "index": "OMXSB",
+   "announced": "2026-05-22",
+   "effective": "2026-06-01",
+   "src": "https://mondovisione.com/news/nasdaq-announces-semi-annual-changes-to-omx-stockholm-benchmark-index-2026522/",
+   "add": [
+    [
+     "Attendo AB",
+     "ATT",
+     "SE0007666110"
+    ],
+    [
+     "Beijer Ref AB ser. B",
+     "BEIJ B",
+     "SE0015949748"
+    ],
+    [
+     "Bravida Holding AB",
+     "BRAV",
+     "SE0007491303"
+    ],
+    [
+     "Hacksaw AB",
+     "HACK",
+     "SE0025138357"
+    ],
+    [
+     "Intea Fastigheter AB ser. B",
+     "INTEA B",
+     "SE0017072259"
+    ],
+    [
+     "Lundin Gold Inc",
+     "LUG",
+     "CA5503711080"
+    ],
+    [
+     "Maha Capital AB",
+     "MAHA A",
+     null
+    ],
+    [
+     "NCAB Group AB",
+     "NCAB",
+     "SE0017160773"
+    ],
+    [
+     "Solid Försäkringsaktiebolag",
+     "SFAB",
+     "SE0017082548"
+    ],
+    [
+     "Sivers Semiconductors AB",
+     "SIVE",
+     "SE0003917798"
+    ],
+    [
+     "SSAB AB ser. A",
+     "SSAB A",
+     "SE0000171100"
+    ]
+   ],
+   "remove": [
+    [
+     "AcadeMedia AB",
+     "ACAD",
+     "SE0007897079"
+    ],
+    [
+     "AFRY AB",
+     "AFRY",
+     "SE0005999836"
+    ],
+    [
+     "Addnode Group AB ser. B",
+     "ANOD B",
+     "SE0017885767"
+    ],
+    [
+     "Billerud Aktiebolag",
+     "BILL",
+     "SE0000862997"
+    ],
+    [
+     "Eolus Aktiebolag ser. B",
+     "EOLU B",
+     "SE0007075056"
+    ],
+    [
+     "Indutrade AB",
+     "INDT",
+     "SE0001515552"
+    ],
+    [
+     "NCC AB ser. B",
+     "NCC B",
+     "SE0000117970"
+    ],
+    [
+     "Norion Bank AB",
+     "NORION",
+     "SE0017831795"
+    ],
+    [
+     "Sampo Plc A",
+     "SAMPO SEK",
+     "FI4000552500"
+    ],
+    [
+     "Samhällsbyggnadsbo. i Norden AB ser. B",
+     "SBB B",
+     "SE0009554454"
+    ],
+    [
+     "Vitec Software Group AB ser. B",
+     "VIT B",
+     "SE0007871363"
+    ],
+    [
+     "Vitrolife AB",
+     "VITR",
+     "SE0011205202"
+    ]
+   ]
+  },
+  {
+   "index": "OMXS30",
+   "announced": "2026-05-22",
+   "effective": "2026-06-01",
+   "src": "https://mondovisione.com/news/nasdaq-announces-semi-annual-changes-to-the-omx-stockholm-30-index-2026522/",
+   "add": [],
+   "remove": []
+  },
+  {
+   "index": "OMXSB",
+   "announced": "2025-11-21",
+   "effective": "2025-12-01",
+   "src": "https://mondovisione.com/news/nasdaq-announces-semi-annual-changes-to-omx-stockholm-benchmark-index-20251121",
+   "add": [
+    [
+     "AcadeMedia AB",
+     "ACAD",
+     "SE0007897079"
+    ],
+    [
+     "BioArctic AB ser. B",
+     "BIOA B",
+     "SE0010323311"
+    ],
+    [
+     "Boozt AB",
+     "BOOZT",
+     "SE0009888738"
+    ],
+    [
+     "Cloetta AB ser. B",
+     "CLA B",
+     "SE0002626861"
+    ],
+    [
+     "Gränges AB",
+     "GRNG",
+     "SE0006288015"
+    ],
+    [
+     "Platzer Fastigheter Holding AB ser. B",
+     "PLAZ B",
+     "SE0004977692"
+    ],
+    [
+     "Scandic Hotels Group AB",
+     "SHOT",
+     "SE0007640156"
+    ],
+    [
+     "VBG GROUP AB ser. B",
+     "VBG B",
+     "SE0000115107"
+    ]
+   ],
+   "remove": [
+    [
+     "Arise AB",
+     "ARISE",
+     "SE0002095604"
+    ],
+    [
+     "BioGaia AB ser. B",
+     "BIOG B",
+     "SE0017769995"
+    ],
+    [
+     "Bravida Holding AB",
+     "BRAV",
+     "SE0007491303"
+    ],
+    [
+     "MEKO AB",
+     "MEKO",
+     "SE0002110064"
+    ],
+    [
+     "Rusta AB",
+     "RUSTA",
+     "SE0020848356"
+    ],
+    [
+     "Solid Försäkringsaktiebolag",
+     "SFAB",
+     "SE0017082548"
+    ],
+    [
+     "SSAB AB ser. A",
+     "SSAB A",
+     "SE0000171100"
+    ],
+    [
+     "Truecaller AB ser. B",
+     "TRUE B",
+     "SE0016787071"
+    ],
+    [
+     "Xvivo Perfusion AB",
+     "XVIVO",
+     "SE0004840718"
+    ]
+   ]
+  },
+  {
+   "index": "OMXS30",
+   "announced": "2025-11-21",
+   "effective": "2025-12-01",
+   "src": "https://mondovisione.com/news/nasdaq-announces-semi-annual-changes-to-omx-stockholm-30-index-20251121",
+   "add": [],
+   "remove": []
+  }
+ ],
+ "checked": []
+}

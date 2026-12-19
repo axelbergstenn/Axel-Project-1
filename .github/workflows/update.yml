@@ -76,6 +76,25 @@ jobs:
           $force = "${{ inputs.force }}" -eq "true"
           ./scripts/build-data.ps1 -History 4 -Force:$force
 
+      # Fondernas kassa per kvartal ur FI:s zippar i .cache (site/data/cash.json, committad)
+      - name: Bygg fondernas kassa
+        id: cash
+        continue-on-error: true
+        timeout-minutes: 15
+        run: python3 scripts/build-cash.py
+
+      - name: Larm om fondernas kassa
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.cash.outcome }}
+          ALARM_TITLE: "Larm: fondernas kassa fungerar inte"
+          ALARM_SCRIPT: scripts/build-cash.py
+          ALARM_STEP: Bygg fondernas kassa
+        run: |
+          python3 scripts/source-health.py cash "$RUNNER_TEMP/cash-health.json"
+          bash scripts/company-alarm.sh "$RUNNER_TEMP/cash-health.json"
+
       # Fondernas räntepapper och fondandelar (byggs om när FI publicerar nytt) och Riksbankens räntor (varje dag)
       - name: Bygg räntedata
         shell: pwsh
@@ -267,6 +286,26 @@ jobs:
         run: |
           python3 scripts/source-health.py fi-insider "$RUNNER_TEMP/fi-insider-health.json"
           bash scripts/company-alarm.sh "$RUNNER_TEMP/fi-insider-health.json"
+
+      # Indexändringar: Nasdaqs halvårsöversyner av OMXS30 och OMX Stockholm Benchmark (data/index-reviews.json)
+      # och indexfondernas köp och sälj ur kvartalsfilerna
+      - name: Hämta indexändringarna
+        id: index_changes
+        continue-on-error: true
+        timeout-minutes: 20
+        run: python3 scripts/build-index-changes.py
+
+      - name: Larm om indexändringarna
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.index_changes.outcome }}
+          ALARM_TITLE: "Larm: indexändringarna fungerar inte"
+          ALARM_SCRIPT: scripts/build-index-changes.py
+          ALARM_STEP: Hämta indexändringarna
+        run: |
+          python3 scripts/source-health.py index-changes "$RUNNER_TEMP/index-changes-health.json"
+          bash scripts/company-alarm.sh "$RUNNER_TEMP/index-changes-health.json"
 
       # Nya uppköpserbjudanden samma dag som de lämnas, ur pressmeddelandena på MFN (FI:s erbjudandehandling kommer
       # veckor senare). Läser de senaste dagarnas pressmeddelanden, så det räcker att köra tre gånger om dagen.

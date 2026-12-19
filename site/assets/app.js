@@ -1888,6 +1888,166 @@
     return html;
   }
 
+  // ---------- Fondernas kassa (scripts/build-cash.py) ----------
+
+  function needCash() { return need("cash", function () { return getJSON("data/cash.json").then(function (d) { state.cash = d; }); }); }
+  function ppText(v) {
+    if (v == null || !isFinite(v)) return "–";
+    if (Math.abs(v) < 0.05) return "oförändrad";
+    return (v > 0 ? "+" : "−") + nf1.format(Math.abs(v)) + " p.e.";
+  }
+  // Mer kassa är försiktigare: visas som en neutral siffra, inte som upp eller ner
+  function cashPct(v) { return v == null ? "–" : nf1.format(v) + " %"; }
+  var CASH_INFO = "Kassan är fondens likvida medel delat med fondförmögenheten, som fonderna redovisar till Finansinspektionen varje kvartal. " +
+    "Aktiva aktiefonder är fonder där minst 85 procent av placeringarna är aktier och som inte är indexfonder eller indexnära (aktiv risk under 1), och inte AP7 Aktiefond. Indexfonderna har nästan ingen kassa. " +
+    "Fonder under 50 miljoner kronor och fonder med mer än 60 procent i kassa (som startar eller avvecklas) räknas inte. " +
+    "En fond kan ha kassa men ändå vara fullinvesterad genom terminer, och det syns inte i datan.";
+
+  function viewCash() {
+    document.title = "Fondernas kassa – hur mycket aktiefonderna har i kontanter – Fondinsyn";
+    var head = '<div class="page-head"><h1>Fondernas kassa</h1><p class="meta lead">Hur stor del av de aktiva aktiefondernas pengar som ligger i kontanter. ' +
+      "Låg kassa betyder att förvaltarna är fullinvesterade, hög kassa att de håller igen.</p></div>";
+    if (!needCash()) return head + (failed("cash") ? errorBlock() : loadingBlock("Laddar kassan…"));
+    var C = state.cash, Q = C.quarters, last = Q[Q.length - 1], prev = Q[Q.length - 2];
+    var avg = Q.reduce(function (a, q) { return a + q.pct; }, 0) / Q.length;
+    var lower = Q.filter(function (q) { return q.pct < last.pct; }).length, higher = Q.filter(function (q) { return q.pct > last.pct; }).length;
+    var since = Q[0].date.slice(0, 4);
+    var where = lower === 0 ? ", den lägsta nivån sedan " + since : higher === 0 ? ", den högsta nivån sedan " + since : "";
+    var html = head + '<p class="lead-figure section-gap">De aktiva aktiefonderna hade <b>' + cashPct(last.pct) + "</b> av pengarna i kassa den " + dateText(last.date) + where +
+      ". Snittet sedan " + since + " är " + cashPct(avg) + ".</p>";
+    html += '<dl class="figures">' +
+      fig("Aktiva aktiefonder", cashPct(last.pct), prev ? ppText(last.pct - prev.pct) + " på ett kvartal" : "") +
+      fig("Sverigefonder", cashPct(last.se.pct), prev ? ppText(last.se.pct - prev.se.pct) + " på ett kvartal" : "") +
+      fig("Globala och andra", cashPct(last.world.pct), prev ? ppText(last.world.pct - prev.world.pct) + " på ett kvartal" : "") + "</dl>";
+    var pts = function (k) { return Q.map(function (q) { return { d: q.date, v: k ? q[k].pct : q.pct }; }); };
+    html += '<section class="block section-gap"><div class="block-head"><h2>Kassan över tid</h2><span class="note">' + int(last.n) + " fonder, " + bigSek(last.aum) + "</span></div>" +
+      '<p class="desc">' + (function () {
+        var top = Q.reduce(function (a, q) { return q.pct > a.pct ? q : a; }, Q[0]);
+        return top === last ? "Kassan är den högsta sedan " + since + ". " : "Kassan var som högst " + cashPct(top.pct) + " den " + dateText(top.date) + ". ";
+      })() + "Sverigefonder har minst 80 procent av aktierna i svenska bolag.</p>" +
+      '<div class="chart-card"><div class="chart-title">Kassa i aktiva aktiefonder sedan ' + since + " <span>% av fondförmögenheten</span></div>" +
+      chart(function (node) {
+        FFCharts.lines(node, [{ label: "Alla aktiva aktiefonder", cls: "s-ink", points: pts() }, { label: "Sverigefonder", cls: "s1", points: pts("se") }, { label: "Globala och andra", cls: "s2", points: pts("world") }],
+          { unit: " %", height: 260, ref: { v: avg, label: "Snitt " + nf1.format(avg) + " %" }, format: function (v) { return nf1.format(v); }, tip: function (rows) {
+            return "<b>" + dateText(rows[0].p.d) + "</b>" + rows.map(function (x) { return tipRow(x.s.cls, esc(x.s.label), nf1.format(x.p.v) + " %"); }).join("");
+          } });
+      }) + '<p class="chart-note">Vid varje kvartalsslut, vägt efter fondernas storlek. Källa: Finansinspektionen.</p></div></section>';
+
+    var L = C.latest;
+    if (L) {
+      var cos = L.companies.filter(function (c) { return c[2] >= 1e9; }).map(function (c) { return { name: c[0], n: c[1], aum: c[2], pct: c[3], prev: c[4] }; });
+      var funds = L.funds.filter(function (f) { return f[3] >= 5e8; }).map(function (f) { return { id: f[0], name: f[1], co: f[2], aum: f[3], pct: f[4], prev: f[5], se: f[6] }; });
+      var chgCell = function (x) { return x.prev == null ? '<span class="muted">–</span>' : '<span class="muted">' + ppText(x.pct - x.prev) + "</span>"; };
+      var chgVal = function (x) { return x.prev == null ? null : x.pct - x.prev; };
+      html += '<div class="grid-2 section-gap">' +
+        block("Fondbolagen", "Kassan i fondbolagens aktiva aktiefonder " + dateText(L.date) + ", för fondbolag med mer än 1 miljard kronor i sådana fonder.",
+          table("cash-cos", [
+            { key: "n", label: "Fondbolag", align: "l", cls: "name", cell: function (x) { return '<span class="nm-plain">' + esc(x.name) + '</span><span class="sub">' + nFunds(x.n) + " · " + bigSek(x.aum) + "</span>"; }, value: function (x) { return x.name; } },
+            { key: "p", label: "Kassa", cell: function (x) { return "<b>" + cashPct(x.pct) + "</b>"; }, value: function (x) { return x.pct; } },
+            { key: "c", label: "Kvartalet", hideSm: true, cell: chgCell, value: chgVal }
+          ], cos, { sort: { col: "p", dir: -1 }, limit: 12, expand: true })) +
+        block("Fonderna", "Aktiva aktiefonder med mer än 500 miljoner kronor, sorterade efter kassa.",
+          table("cash-funds", [
+            { key: "n", label: "Fond", align: "l", cls: "name", cell: function (x) { return '<a href="#/fond/' + encodeURIComponent(x.id) + '">' + esc(x.name) + '</a><span class="sub">' + esc(x.co) + "</span>"; }, value: function (x) { return x.name; } },
+            { key: "p", label: "Kassa", cell: function (x) { return "<b>" + cashPct(x.pct) + "</b>"; }, value: function (x) { return x.pct; } },
+            { key: "c", label: "Kvartalet", hideSm: true, cell: chgCell, value: chgVal }
+          ], funds, { sort: { col: "p", dir: -1 }, limit: 12, expand: true })) + "</div>";
+    }
+    html += '<section class="block section-gap"><div class="block-head"><h2>Så räknas det</h2></div><div class="text-block"><p>' + CASH_INFO + "</p></div></section>";
+    return html;
+  }
+
+  // ---------- Indexändringar (scripts/build-index-changes.py) ----------
+
+  function needIndexChanges() {
+    return need("index-changes", function () {
+      return getJSON("data/index-changes.json").then(function (d) {
+        var by = {};
+        d.reviews.forEach(function (r) {
+          ["add", "remove"].forEach(function (side) { r[side].forEach(function (x) { if (x.isin) (by[x.isin] = by[x.isin] || []).push({ r: r, side: side, x: x }); }); });
+        });
+        state.ixc = { built: d.built, reviews: d.reviews, byIsin: by };
+      });
+    });
+  }
+  function fundList3(names) {
+    var n = names.map(function (t) { return esc(t[1]); });
+    return n.length > 1 ? n.slice(0, -1).join(", ") + " och " + n[n.length - 1] : n.join("");
+  }
+  function ixStockCell(x) {
+    var nm = esc(prettyName(x.n));
+    return x.isin ? '<a href="#/aktie/' + esc(x.isin) + '">' + nm + "</a>" : '<span class="nm-plain">' + nm + "</span>";
+  }
+  function ixTable(id, r, side) {
+    var rows = r[side];
+    if (!rows.length) return '<p class="desc">Inga aktier.</p>';
+    var cols = [{ key: "n", label: "Aktie", align: "l", cls: "name", cell: ixStockCell, value: function (x) { return x.n; } }];
+    if (r.done) {
+      cols.push({ key: "c", label: side === "add" ? "Indexfonderna köpte" : "Indexfonderna sålde", cell: function (x) {
+        if (x.chg == null) return '<span class="muted">–</span>';
+        var v = side === "add" ? x.chg : -x.chg;
+        return Math.abs(x.chg) < 5e4 ? '<span class="muted">Inget</span>' : '<span class="' + cls(x.chg) + '">' + bigSek(v) + "</span>";
+      }, value: function (x) { return x.chg == null ? null : Math.abs(x.chg); } });
+      cols.push({ key: "a", label: "Alla fonder netto", hideSm: true, cell: function (x) { return x.all == null ? '<span class="muted">–</span>' : '<span class="' + cls(x.all) + '">' + bigSek(x.all, true) + "</span>"; }, value: function (x) { return x.all; } });
+    } else {
+      cols.push({ key: "o", label: "Indexfonderna äger", cell: function (x) { return x.own == null ? '<span class="muted">–</span>' : x.own < 5e4 ? '<span class="muted">Inga aktier</span>' : bigSek(x.own); }, value: function (x) { return x.own; } });
+      cols.push({ key: "h", label: "Alla fonder äger", hideSm: true, cell: function (x) { return x.hold == null ? '<span class="muted">–</span>' : x.hold < 5e4 ? '<span class="muted">Inga aktier</span>' : bigSek(x.hold); }, value: function (x) { return x.hold; } });
+    }
+    return table(id, cols, rows, { sort: { col: r.done ? "c" : "o", dir: -1 }, static: true });
+  }
+  function ixNextText() {
+    var d = new Date(), m = d.getMonth() + 1, y = d.getFullYear();
+    if (m < 6) return "Nästa översyn meddelas i slutet av maj och gäller från första handelsdagen i juni " + y + ".";
+    if (m < 12) return "Nästa översyn meddelas i slutet av november och gäller från första handelsdagen i december " + y + ".";
+    return "Nästa översyn meddelas i slutet av maj och gäller från första handelsdagen i juni " + (y + 1) + ".";
+  }
+
+  function viewIndexChanges() {
+    document.title = "Indexändringar i OMXS30 och OMX Stockholm Benchmark – Fondinsyn";
+    var head = '<div class="page-head"><h1>Indexändringar</h1><p class="meta lead">Aktier som tas in i och lyfts ur OMXS30 och OMX Stockholm Benchmark, ' +
+      "och vad indexfonderna som följer indexen köper och säljer när det händer.</p></div>";
+    if (!needIndexChanges()) return head + (failed("index-changes") ? errorBlock() : loadingBlock("Laddar indexändringarna…"));
+    var R = state.ixc.reviews, html = head + '<p class="lead-figure section-gap">' + ixNextText() + "</p>";
+    var quiet = [];
+    R.forEach(function (r, i) {
+      if (!r.add.length && !r.remove.length) { quiet.push(r); return; }
+      var tn = r.trackers.length ? fundList3(r.trackers) : "";
+      var desc = r.done ?
+        (tn ? "Indexfonderna som följer indexet (" + tn + ") köpte och sålde så här under " + quarterLabel(r.q) + ", kvartalet då ändringen gällde." : "") :
+        "Ändringen gäller från " + dateText(r.effective) + ". Fondernas affärer det kvartalet publiceras av Finansinspektionen ungefär två månader efter kvartalets slut. " +
+          (tn ? "Tills dess visas vad indexfonderna som följer indexet (" + tn + ") ägde vid utgången av " + quarterLabel(r.q) + "." : "");
+      html += '<section class="block section-gap"><div class="block-head"><h2>' + esc(r.name) + " · " + dateText(r.effective) + "</h2>" +
+        (r.announced ? '<span class="note">Meddelat ' + dateText(r.announced) + "</span>" : "") + "</div>" +
+        '<p class="desc">' + desc + "</p></section>" +
+        '<div class="grid-2 ix-grid"><div><h3 class="rw-h">Tas in</h3>' + ixTable("ix-add-" + i, r, "add") + '</div><div><h3 class="rw-h">Lyfts ur</h3>' + ixTable("ix-rem-" + i, r, "remove") + "</div></div>";
+    });
+    if (quiet.length) {
+      html += '<section class="block section-gap"><div class="block-head"><h2>Översyner utan ändringar</h2></div><p class="desc">' +
+        quiet.map(function (r) { return esc(r.name) + ", " + dateText(r.effective); }).join(" · ") + ".</p></section>";
+    }
+    html += '<section class="block section-gap"><div class="block-head"><h2>Så räknas det</h2></div><div class="text-block">' +
+      "<p>Nasdaq ser över OMXS30 och OMX Stockholm Benchmark två gånger om året. Beskedet kommer i slutet av maj och november, och ändringarna gäller från första handelsdagen i juni och december.</p>" +
+      "<p>Indexfonderna är fonder vars jämförelseindex är indexet, eller en hållbarhetsvariant av det, och som följer det tätt (aktiv risk högst 0,8). " +
+      "Köpen och försäljningarna är förändringen i antal aktier under kvartalet då ändringen gällde, gånger kursen vid kvartalets slut, ur fondernas innehav hos Finansinspektionen. Alla fonder netto är alla svenska fonders nettoköp i aktien samma kvartal. " +
+      "Hur mycket indexfonderna ska köpa av en ny aktie beror på dess vikt i indexet, som Nasdaq inte publicerar fritt, så det uppskattas inte här.</p>" +
+      "<p>Källor: Nasdaqs besked om halvårsöversynerna (" + R.filter(function (r) { return r.src; }).map(function (r) {
+        return '<a href="' + safeUrl(r.src) + '" target="_blank" rel="noopener">' + esc(r.index === "OMXS30" ? "OMXS30" : "OMXSB") + " " + esc(r.effective.slice(0, 7)) + " ↗</a>";
+      }).join(", ") + ") och Finansinspektionen.</p></div></section>";
+    return html;
+  }
+
+  function indexSummary(isin, row) {
+    if (!needIndexChanges() || !state.ixc) return;
+    var hits = state.ixc.byIsin[isin];
+    if (!hits || !hits.length) return;
+    var h = hits.slice().sort(function (a, b) { return a.r.effective < b.r.effective ? 1 : -1; })[0];
+    var today = new Date().toISOString().slice(0, 10), future = h.r.effective > today;
+    var verb = h.side === "add" ? (future ? "Tas in i " : "Togs in i ") : (future ? "Lyfts ur " : "Lyftes ur ");
+    var t = verb + '<a href="#/indexandringar">' + esc(h.r.name) + "</a> " + dateText(h.r.effective);
+    if (h.r.done && h.x.chg != null && Math.abs(h.x.chg) >= 5e4) t += ", och indexfonderna " + (h.x.chg > 0 ? 'köpte för <b class="pos">' : 'sålde för <b class="neg">') + bigSek(Math.abs(h.x.chg)) + "</b>";
+    row("Index", t + ".");
+  }
+
   // ---------- Nyemissioner ----------
   function needIssues() {
     return need("issues", function () { return getJSON("data/issues.json").then(function (d) { state.issues = d; }); });
@@ -2355,6 +2515,7 @@
       if (fresh) row("Stora ägare", esc(holderText(fresh.holder)) + " gick " + (fresh.dir > 0 ? '<b class="pos">över ' : '<b class="neg">under ') + thrText(fresh.thr) + "</b> den " + dateText(fresh.date) + ".", "ägare");
     }
     if (world) { nordicShortSummary(isin, row); fiInsiderSummary(isin, row); }
+    if (/^SE/.test(isin) || world) indexSummary(isin, row);
     usSummaryRows(isin, row);
     usOwnersSummary(isin, row);
     // Senaste kvartalsrapporten, ur bolagets egen rapport
@@ -4776,7 +4937,7 @@
           items.push({ kind: "Blankare", label: h.name, sub: h.positions.length + " aktier blankade", href: holderHref(h.name) });
         });
       }
-      var pages = [["Sektorer", "/sektor/"], ["Insynshandel", "#/insyn"], ["Stora ägare och flaggningar", "#/flaggningar"], ["Stora ägare i USA (13D och 13G)", "#/flaggningar-usa"], ["Inflationen och kronan", "#/rantor"], ["Blankning i Norden (Norge, Danmark, Finland)", "#/blankning-norden"], ["Insynshandel i Finland", "#/insyn-finland"], ["Vem äger börsen", "#/agare"], ["Folkaktierna", "#/agare"], ["Storförvaltarna i USA (13F)", "#/storforvaltare"], ["Berkshire Hathaway", "#/storforvaltare/berkshire"], ["Norska oljefonden", "#/storforvaltare/norges"], ["Insynshandel i USA", "#/insyn-usa"], ["Statsskulden och statens auktioner", "#/rantor"], ["Återköp av egna aktier", "#/aterkop"], ["Nyemissioner", "#/emissioner"], ["Bolagens rapporter och rapportkalender", "#/bolagsrapporter"], ["Börsens reaktion på rapporterna", "#/reaktioner"], ["Large Cap", "#/lista/large-cap"], ["Mid Cap", "#/lista/mid-cap"], ["Small Cap", "#/lista/small-cap"], ["First North", "#/lista/first-north"], ["Räntor", "#/rantor"], ["Räntefonder", "#/fonder/rantefonder"], ["Fondbolag", "#/fondbolag"],["Ordlista och vanliga frågor", "#/ordlista"], ["Blankning", "#/blankning"], ["Blankare", "#/blankare"], ["Kvartalsrapport", "#/rapport"], ["Uppköp", "#/uppkop"], ["Avgiftskollen", "#/avgifter"], ["Risk och avkastning", "#/risk"], ["Kända förvaltare", "#/forvaltare"], ["Min fondportfölj", "#/portfolj"], ["Jämför fonder", "#/jamfor"], ["Om datan", "#/om"], ["Kontakt", "#/kontakt"]];
+      var pages = [["Sektorer", "/sektor/"], ["Insynshandel", "#/insyn"], ["Stora ägare och flaggningar", "#/flaggningar"], ["Stora ägare i USA (13D och 13G)", "#/flaggningar-usa"], ["Inflationen och kronan", "#/rantor"], ["Blankning i Norden (Norge, Danmark, Finland)", "#/blankning-norden"], ["Insynshandel i Finland", "#/insyn-finland"], ["Fondernas kassa", "#/kassa"], ["Indexändringar OMXS30 och OMX Stockholm Benchmark", "#/indexandringar"], ["Vem äger börsen", "#/agare"], ["Folkaktierna", "#/agare"], ["Storförvaltarna i USA (13F)", "#/storforvaltare"], ["Berkshire Hathaway", "#/storforvaltare/berkshire"], ["Norska oljefonden", "#/storforvaltare/norges"], ["Insynshandel i USA", "#/insyn-usa"], ["Statsskulden och statens auktioner", "#/rantor"], ["Återköp av egna aktier", "#/aterkop"], ["Nyemissioner", "#/emissioner"], ["Bolagens rapporter och rapportkalender", "#/bolagsrapporter"], ["Börsens reaktion på rapporterna", "#/reaktioner"], ["Large Cap", "#/lista/large-cap"], ["Mid Cap", "#/lista/mid-cap"], ["Small Cap", "#/lista/small-cap"], ["First North", "#/lista/first-north"], ["Räntor", "#/rantor"], ["Räntefonder", "#/fonder/rantefonder"], ["Fondbolag", "#/fondbolag"],["Ordlista och vanliga frågor", "#/ordlista"], ["Blankning", "#/blankning"], ["Blankare", "#/blankare"], ["Kvartalsrapport", "#/rapport"], ["Uppköp", "#/uppkop"], ["Avgiftskollen", "#/avgifter"], ["Risk och avkastning", "#/risk"], ["Kända förvaltare", "#/forvaltare"], ["Min fondportfölj", "#/portfolj"], ["Jämför fonder", "#/jamfor"], ["Om datan", "#/om"], ["Kontakt", "#/kontakt"]];
       pages.forEach(function (pg) { if (scoreMatch(pg[0], q) >= 0) items.push({ kind: "Sidor", label: pg[0], sub: "", href: pg[1] }); });
       // Inga exakta träffar: sök igen med stavfel tillåtna
       if (!items.length && !search.fuzzy) { search.fuzzy = true; try { runSearch(); } finally { search.fuzzy = false; } return; }
@@ -6821,6 +6982,8 @@
       '<a href="#/flaggningar-usa">Stora ägare i USA</a> · <a href="#/rantor">Inflationen och kronan</a></p>' +
       "<p>Blankningen i Norge, Danmark och Finland kommer från tillsynsmyndigheternas register (Finanstilsynet i Norge och Danmark, Finanssivalvonta i Finland), och insynshandeln i Finland från bolagens anmälningar på Nasdaq Helsingfors. " +
       '<a href="#/blankning-norden">Blankning i Norden</a> · <a href="#/insyn-finland">Insynshandel i Finland</a></p>' +
+      "<p>Fondernas kassa räknas ur fondernas likvida medel i Finansinspektionens kvartalsdata, och indexändringarna kommer från Nasdaqs besked om halvårsöversynerna av OMXS30 och OMX Stockholm Benchmark. " +
+      '<a href="#/kassa">Fondernas kassa</a> · <a href="#/indexandringar">Indexändringar</a></p>' +
       "<p>Informationen på sidan är inte investeringsrådgivning.</p></div>";
   }
 
@@ -7235,18 +7398,18 @@
   // Avdelningarna i menyraden och sidorna i varje avdelning (flikarna överst på sidan)
   var SECTIONS = {
     // Ordningen i items är ordningen i rullgardinen på mobilen; cols är spalterna i den utfällda menyn i menyraden
-    aktier: { label: "Aktier och marknad", items: [["aktier", "Alla aktier", "#/aktier"], ["sektor", "Sektorer", "/sektor/"], ["lista", "Börslistor", "#/lista/large-cap"], ["bolagsrapporter", "Bolagens rapporter", "#/bolagsrapporter"],
+    aktier: { label: "Aktier och marknad", items: [["aktier", "Alla aktier", "#/aktier"], ["sektor", "Sektorer", "/sektor/"], ["lista", "Börslistor", "#/lista/large-cap"], ["bolagsrapporter", "Bolagens rapporter", "#/bolagsrapporter"], ["indexandringar", "Indexändringar", "#/indexandringar"],
       ["agare", "Vem äger börsen", "#/agare"], ["flaggningar", "Stora ägare", "#/flaggningar"], ["storforvaltare", "Storförvaltarna", "#/storforvaltare"], ["agarandel", "Fondernas ägarandel", "#/agarandel"],
       ["insyn", "Insynshandel", "#/insyn"], ["blankning", "Blankning", "#/blankning"], ["aterkop", "Återköp", "#/aterkop"], ["emissioner", "Nyemissioner", "#/emissioner"], ["uppkop", "Uppköp", "#/uppkop"]],
-      cols: [["Aktierna", ["aktier", "sektor", "lista", "bolagsrapporter"]], ["Ägarna", ["agare", "agarandel", "flaggningar", "storforvaltare"]], ["Affärer", ["insyn", "blankning", "aterkop", "emissioner", "uppkop"]]] },
+      cols: [["Aktierna", ["aktier", "sektor", "lista", "bolagsrapporter", "indexandringar"]], ["Ägarna", ["agare", "agarandel", "flaggningar", "storforvaltare"]], ["Affärer", ["insyn", "blankning", "aterkop", "emissioner", "uppkop"]]] },
     fonder: { label: "Fonder", items: [["fonder", "Alla fonder", "#/fonder"], ["fondbolag", "Fondbolag", "#/fondbolag"], ["forvaltare", "Kända förvaltare", "#/forvaltare"], ["jamfor", "Jämför fonder", "#/jamfor"],
-      ["sparande", "Fondsparandet", "#/sparande"], ["avgifter", "Avgiftskollen", "#/avgifter"], ["risk", "Risk och avkastning", "#/risk"]],
-      cols: [["Fonderna", ["fonder", "fondbolag", "forvaltare", "jamfor"]], ["Sparandet och avgifterna", ["sparande", "avgifter", "risk"]]] },
+      ["sparande", "Fondsparandet", "#/sparande"], ["kassa", "Fondernas kassa", "#/kassa"], ["avgifter", "Avgiftskollen", "#/avgifter"], ["risk", "Risk och avkastning", "#/risk"]],
+      cols: [["Fonderna", ["fonder", "fondbolag", "forvaltare", "jamfor"]], ["Sparandet och avgifterna", ["sparande", "kassa", "avgifter", "risk"]]] },
     om: { label: "Om Fondinsyn", items: [["om", "Om datan", "#/om"], ["metod", "Metodrapport", "#/metod"], ["ordlista", "Ordlista", "#/ordlista"], ["data", "Data och API", "/oppen-data/"], ["kontakt", "Kontakt", "#/kontakt"]] }
   };
   // Sidor som hör till en avdelning i menyraden (blankning, uppköp och insynshandel under Aktier, ägarandel och sparande under Fonder, emittenterna under Räntor)
   var PAGE_SECTION = { aktie: "aktier", sektor: "aktier", bolagsrapporter: "aktier", reaktioner: "aktier", lista: "aktier", aterkop: "aktier", emissioner: "aktier", flaggningar: "aktier", "flaggningar-usa": "aktier", agare: "aktier", storforvaltare: "aktier", "insyn-usa": "aktier", "insyn-finland": "aktier", "blankning-norden": "aktier", insyn: "aktier", blankning: "aktier", blankare: "aktier", uppkop: "aktier", rantor: "rantor", emittent: "rantor",
-    fond: "fonder", fondbolag: "fonder", sparande: "fonder", agarandel: "aktier", forvaltare: "fonder", avgifter: "fonder", risk: "fonder", jamfor: "fonder",
+    fond: "fonder", fondbolag: "fonder", sparande: "fonder", kassa: "fonder", indexandringar: "aktier", agarandel: "aktier", forvaltare: "fonder", avgifter: "fonder", risk: "fonder", jamfor: "fonder",
     ordlista: "om", kontakt: "om", metod: "om", data: "om" };
   // Aktier, Fonder och Om i menyraden fälls ut med avdelningens sidor, i stället för en rad med flikar på sidan
   // (på mobilen, där menyraden saknas, finns sidorna kvar i en rullgardin överst på sidan)
@@ -7285,7 +7448,7 @@
 
   // Kvartalsrapporten har egna flikar för marknaden
   var MARKET_PAGES = { oversikt: 1, aktier: 1, fonder: 1, fondbolag: 1 };
-  var NO_SUBBAR = { "blankning-norden": 1, "insyn-finland": 1, flaggningar: 1, "flaggningar-usa": 1, agare: 1, storforvaltare: 1, "insyn-usa": 1, risk: 1, insyn: 1, blankning: 1, blankare: 1, uppkop: 1, sparande: 1, rantor: 1, emittent: 1, om: 1, metod: 1, ordlista: 1, kontakt: 1, finnsinte: 1, data: 1, integritet: 1 };
+  var NO_SUBBAR = { kassa: 1, indexandringar: 1, "blankning-norden": 1, "insyn-finland": 1, flaggningar: 1, "flaggningar-usa": 1, agare: 1, storforvaltare: 1, "insyn-usa": 1, risk: 1, insyn: 1, blankning: 1, blankare: 1, uppkop: 1, sparande: 1, rantor: 1, emittent: 1, om: 1, metod: 1, ordlista: 1, kontakt: 1, finnsinte: 1, data: 1, integritet: 1 };
   // #/fonder/rantefonder öppnar fondlistan filtrerad på en fondtyp
   var FUND_TYPE_SLUGS = { aktiefonder: "equity", rantefonder: "rante", blandfonder: "bland", fondandelsfonder: "fof", indexfonder: "index" };
 
@@ -7329,6 +7492,8 @@
       case "agare": html = viewOwners(); break;
       case "insyn-usa": html = viewUsInsider(); break;
       case "insyn-finland": html = viewFiInsider(); break;
+      case "kassa": html = viewCash(); break;
+      case "indexandringar": html = viewIndexChanges(); break;
       case "storforvaltare": html = viewF13(r.arg); break;
       case "emissioner": html = viewIssues(); break;
       case "bolagsrapporter": html = viewCompanyReports(); break;

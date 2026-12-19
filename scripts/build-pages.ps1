@@ -2290,6 +2290,46 @@ Page "insyn-finland/" "insyn-finland" "Insynshandel i finska aktier – ledninge
   "Vad vd, styrelse och ledning köper och säljer i finska bolag som svenska fonder äger. Ur anmälningarna på Nasdaq Helsingfors, de senaste 120 dagarna." `
   $defaultImg $fiContent -Crumbs @("Insynshandel i Finland", "insyn-finland/")
 
+# Fondernas kassa (scripts/build-cash.py)
+$cash = NewsJson "cash.json"
+if ($cash -and @($cash.quarters).Count) {
+  $cq = @($cash.quarters); $cl = $cq[$cq.Count - 1]
+  $cavg = ($cq | Measure-Object -Property pct -Average).Average
+  $content = '<div class="page-head"><h1>Fondernas kassa</h1><p class="meta lead">Hur stor del av de aktiva aktiefondernas pengar som ligger i kontanter. Låg kassa betyder att förvaltarna är fullinvesterade, hög kassa att de håller igen.</p></div>' +
+    '<dl class="figures section-gap">' + (Fig "Aktiva aktiefonder" ((Fmt $cl.pct 1) + " %")) + (Fig "Sverigefonder" ((Fmt $cl.se.pct 1) + " %")) + (Fig "Globala och andra" ((Fmt $cl.world.pct 1) + " %")) + (Fig ("Snitt sedan " + $cq[0].date.Substring(0, 4)) ((Fmt $cavg 1) + " %")) + "</dl>"
+  if ($cash.latest) {
+    $rows = NewList
+    foreach ($f in @($cash.latest.funds | Where-Object { $_[3] -ge 5e8 } | Sort-Object { - [double]$_[4] } | Select-Object -First 30)) {
+      $rows.Add(@((A (FundUrl $f[0]) $f[1]), ((Fmt $f[4] 1) + " %"), (Esc $f[2])))
+    }
+    $content += Block "Aktiefonderna med mest kassa" (Table @("Fond", "Kassa", "Fondbolag") $rows) "section-gap"
+  }
+  $content += '<p class="desc section-gap">Likvida medel delat med fondförmögenheten vid kvartalets slut, för aktivt förvaltade aktiefonder. Källa: Finansinspektionen. ' + (A "/#/om" "Mer om datan") + "</p>"
+  Page "kassa/" "kassa" "Fondernas kassa – hur mycket aktiefonderna har i kontanter | Fondinsyn" `
+    "De aktiva aktiefonderna hade $(Fmt $cl.pct 1) % av pengarna i kassa $($cl.date). Kassan per kvartal sedan $($cq[0].date.Substring(0, 4)), per fondbolag och per fond." `
+    $defaultImg $content -Crumbs @("Fondernas kassa", "kassa/")
+}
+
+# Indexändringar (scripts/build-index-changes.py)
+$ixc = NewsJson "index-changes.json"
+if ($ixc -and @($ixc.reviews).Count) {
+  $content = '<div class="page-head"><h1>Indexändringar</h1><p class="meta lead">Aktier som tas in i och lyfts ur OMXS30 och OMX Stockholm Benchmark, och vad indexfonderna som följer indexen köper och säljer när det händer.</p></div>'
+  foreach ($r in @($ixc.reviews | Where-Object { @($_.add).Count -or @($_.remove).Count })) {
+    $rows = NewList
+    foreach ($side in @("add", "remove")) {
+      foreach ($x in @($r.$side)) {
+        $nm = $(if ($x.isin) { A "/#/aktie/$($x.isin)" $x.n } else { Esc $x.n })
+        $rows.Add(@($nm, $(if ($side -eq "add") { "Tas in" } else { "Lyfts ur" })))
+      }
+    }
+    $content += Block ((Esc $r.name) + " · " + (Esc $r.effective)) (Table @("Aktie", "Ändring") $rows -Left 2) "section-gap"
+  }
+  $content += '<p class="desc section-gap">Källor: Nasdaqs besked om halvårsöversynerna och fondernas innehav hos Finansinspektionen. ' + (A "/#/om" "Mer om datan") + "</p>"
+  Page "indexandringar/" "indexandringar" "Indexändringar i OMXS30 och OMX Stockholm Benchmark | Fondinsyn" `
+    "Vilka aktier som tas in i och lyfts ur OMXS30 och OMX Stockholm Benchmark vid Nasdaqs halvårsöversyner, och hur mycket indexfonderna köper och säljer." `
+    $defaultImg $content -Crumbs @("Indexändringar", "indexandringar/")
+}
+
 # Avgiftskollen: indexnära aktiefonder med hög avgift (samma regler som viewFees i app.js)
 $closet =@($infos | Where-Object { $_.aum -ge 100e6 -and (Category $_) -eq "closet" } | Sort-Object { -($_.aum * $_.feeMax) })
 if ($closet.Count) {
@@ -2524,7 +2564,7 @@ $sb = New-Object System.Text.StringBuilder
 # Sidor som byggs om med ny data varje dag (insynshandel, blankning, pressmeddelanden, räntor) får dagens datum,
 # resten datumet då kvartalets data byggdes. Då läser sökmotorerna om de sidor som faktiskt ändrats.
 $today = (Get-Date).ToString("yyyy-MM-dd")
-$dailyRe = '^' + [regex]::Escape($BaseUrl) + '/((insyn|insyn-usa|insyn-finland|blankning|blankning-norden|blankare|aterkop|emissioner|flaggningar|flaggningar-usa|agare|bolagsrapporter|reaktioner|rantor|uppkop)/|lista/|$)'
+$dailyRe = '^' + [regex]::Escape($BaseUrl) + '/((insyn|insyn-usa|insyn-finland|indexandringar|kassa|blankning|blankning-norden|blankare|aterkop|emissioner|flaggningar|flaggningar-usa|agare|bolagsrapporter|reaktioner|rantor|uppkop)/|lista/|$)'
 foreach ($u in ($sitemap | Sort-Object -Unique)) {
   $mod = if ($u -match $dailyRe) { $today } else { $qMeta.built }
   [void]$sb.Append("<url><loc>" + (Esc $u) + "</loc><lastmod>" + $mod + "</lastmod></url>`n")
