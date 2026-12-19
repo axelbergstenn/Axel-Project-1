@@ -21,7 +21,7 @@ CHROME=... PYTHON=py bash scripts/smoke-test.sh site                     # rökt
 
 ## Arkitektur
 
-**Publicering.** `.github/workflows/update.yml` körs 05, 11 och 17 UTC, vid push till `main` och manuellt. Datastegen körs i ordning: build-data → build-rates → build-shares → build-companies → build-us-companies → build-us-insider → build-13f → build-riksgalden → build-us-owners → build-nbim → build-ap → build-macro → build-nordic-shorts → build-fi-insider → build-flows → build-shorts → build-insider → build-flags → build-owners → build-perf → validate-data. Sedan committas `site/data` och `data`, versionsnumret sätts (`__VERSION__` i index.html och app.js), därefter körs build-pages, PDF:erna byggs, röktestet körs och `site/` publiceras. Körningarna 11 och 17 (`MIDDAY=true`) hoppar över nyhetsbrev, bevakningsmejl, release, PDF och IndexNow. Datakommittar kommer från github-actions-boten, så `git pull --rebase` före push.
+**Publicering.** `.github/workflows/update.yml` körs 05, 11 och 17 UTC, vid push till `main` och manuellt. Datastegen körs i ordning: build-data → build-rates → build-shares → build-companies → build-us-companies → build-us-insider → build-13f → build-riksgalden → build-us-owners → build-macro → build-nordic-shorts → build-fi-insider → build-flows → build-shorts → build-insider → build-flags → build-owners → build-perf → validate-data. Sedan committas `site/data` och `data`, versionsnumret sätts (`__VERSION__` i index.html och app.js), därefter körs build-pages, PDF:erna byggs, röktestet körs och `site/` publiceras. Körningarna 11 och 17 (`MIDDAY=true`) hoppar över nyhetsbrev, bevakningsmejl, release, PDF och IndexNow. Datakommittar kommer från github-actions-boten, så `git pull --rebase` före push.
 
 **Committad eller genererad data.** Kvartalsfiler (`site/data/<Q>.json`, `<Q>-rates*.json`) och `site/data/bolag/` committas. Allt som ändras dagligen och alla sidor som byggs av build-pages är gitignorerade (se `.gitignore`); ändra dem inte för hand.
 
@@ -47,13 +47,6 @@ CHROME=... PYTHON=py bash scripts/smoke-test.sh site                     # rökt
 
 **Statens upplåning** (`scripts/build-riksgalden.py`): statsskulden ur SCB (OE0202), auktionsresultaten och statslåneräntan ur Riksgäldens HTML-sidor (Crawl-delay 2). Riksgälden visar bara de senaste auktionerna, så historiken byggs upp i `site/data/riksgalden.json` (committad). Avsnitten längst ner på `#/rantor`.
 
-**Oljefonden och AP-fonderna** (`scripts/build-nbim.py`, `scripts/build-ap.py`).
-- Oljefonden: NBIM:s JSON på nbim.no (`/api/investments/v2/`), sex halvår, omräknat från NOK med Norges Banks kurs (Riksbankens API ger 429). Bolagen matchas på Nasdaq-kortnamnet i `shares.json` (`book`) och kontrolleras mot namnet. Hämtas bara om när en ny lista finns; `checked` sätts vid varje koll.
-- AP2, AP3 och AP4: fondernas egna PDF-listor (de två senaste halvåren), lästa med pypdfium2. Varje rad kontrolleras mot FI:s kurs samma dag (antal × kurs ≈ värde) och sparas annars inte; en lista utan FI-kvartal för samma datum väntar. AP7 Aktiefond kommer ur FI:s kvartal (fond 60423). Höj `PARSER` för att läsa om PDF:erna.
-- Ägarandelen är av bolagets alla aktier, även onoterade aktieslag: antalet räknas fram ur AP2:s egna andelar och oljefondens andel och värde, annars Nasdaqs noterade aktier. AP4:s andelskolumner hör inte ihop med raderna i PDF:ens text och används inte.
-- AP1 fördes över till AP3 och AP4 den 1 januari 2026, så deras ändringar december 2025 → juni 2026 visas inte som köp (`sfMoved` i app.js).
-- Committas i `site/data/nbim.json` och `ap.json`. Sidan `#/statliga-fonder` och avsnittet på aktiesidan.
-
 **Stora ägare i USA** (`scripts/build-us-owners.py`): Schedule 13D och 13G ur SEC:s dagliga index för bolagen i `site/data/bolag/US*.json`; XML-delen läses (emittentens CIK kontrolleras). Läget i `data/us-owners-state.json` (committat, 400 dagar), ut `site/data/us-owners.json` (gitignorerad). Sidan `#/flaggningar-usa` (Sverige/USA-valet på Stora ägare) och avsnittet på amerikanska aktiesidor.
 
 **Inflationen och kronan** (`scripts/build-macro.py`): KPIF, KPIF exkl. energi och KPI ur SCB (PR0101), KIX, EUR och USD ur Riksbankens SWEA-API (15 sekunder mellan anropen, väntar vid 429). Behåller förra hämtningen per del om en källa inte svarar. `site/data/macro.json` (committad), avsnitten Inflationen och Kronan på `#/rantor`.
@@ -71,7 +64,7 @@ CHROME=... PYTHON=py bash scripts/smoke-test.sh site                     # rökt
 - Höj `INTERIM_VERSION` eller `PARSER_VERSION` för att läsa om allt. Läget sparas i `data/bolag-state.json`.
 - Branschens nyckeltal (`kpi_figures`, `kpi_doc`; `kpiCard` i app.js) väljs efter MFN:s bransch (`KPI_GROUPS`) och sparas bara när nyckeltalstabellen och texten säger samma sak, eller, för produktion och priser, när nästa rapport har samma tal som jämförelse. Höj `KPI_VERSION` för att läsa om dem. Brutna räkenskapsår ("Q1 2026/2027") får sin period ur pressmeddelandets datum (`text_period`).
 - Om hämtningen slutar fungera öppnas ett ärende på GitHub (`scripts/company-alarm.sh`).
-- Samma larm finns för flaggningarna, ägarstatistiken, insynshandeln i USA, 13F, Riksgälden, 13D/13G, oljefonden, AP-fonderna, inflationen/kronan, blankningen i Norden och insynshandeln i Finland: `scripts/source-health.py <källa>` kontrollerar att filen finns och inte är för gammal.
+- Samma larm finns för flaggningarna, ägarstatistiken, insynshandeln i USA, 13F, Riksgälden, 13D/13G, inflationen/kronan, blankningen i Norden och insynshandeln i Finland: `scripts/source-health.py <källa>` kontrollerar att filen finns och inte är för gammal.
 - Amerikanska aktier (`scripts/build-us-companies.py`): bolagens rapporter till SEC (10-Q, 10-K och resultatbesked i 8-K) via data.sec.gov, i samma format i `site/data/bolag/<ISIN>.json` (med `src: "sec"`). SEC kräver User-Agent med kontaktadress (axelsfondfloden@gmail.com) och högst 10 anrop per sekund; skriptet gör högst två. De största innehaven först, högst 60 bolag per körning. Läget sparas i `data/sec-state.json`. build-companies.py tar bara bort svenska filer i `bolag/`.
 
 ## Design

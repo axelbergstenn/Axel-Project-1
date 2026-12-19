@@ -210,45 +210,6 @@ jobs:
             bash scripts/company-alarm.sh "$RUNNER_TEMP/us-owners-health.json"
           fi
 
-      # Oljefondens svenska aktier (Norges Bank Investment Management), halvårsvis. Hämtas bara om när en ny lista finns.
-      - name: Hämta oljefondens svenska aktier
-        id: nbim
-        continue-on-error: true
-        timeout-minutes: 5
-        run: python3 scripts/build-nbim.py
-
-      - name: Larm om oljefonden
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OUTCOME: ${{ steps.nbim.outcome }}
-          ALARM_TITLE: "Larm: oljefondens innehav fungerar inte"
-          ALARM_SCRIPT: scripts/build-nbim.py
-          ALARM_STEP: Hämta oljefondens svenska aktier
-        run: |
-          python3 scripts/source-health.py nbim "$RUNNER_TEMP/nbim-health.json"
-          bash scripts/company-alarm.sh "$RUNNER_TEMP/nbim-health.json"
-
-      # AP2, AP3 och AP4 ur fondernas innehavslistor (PDF) och AP7 Aktiefond ur FI:s kvartal. Efter oljefonden, vars
-      # andelar används för att räkna fram bolagens antal aktier. Lästa listor sparas i site/data/ap.json.
-      - name: Hämta AP-fondernas aktier
-        id: ap
-        continue-on-error: true
-        timeout-minutes: 10
-        run: python3 scripts/build-ap.py
-
-      - name: Larm om AP-fonderna
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OUTCOME: ${{ steps.ap.outcome }}
-          ALARM_TITLE: "Larm: AP-fondernas innehav fungerar inte"
-          ALARM_SCRIPT: scripts/build-ap.py
-          ALARM_STEP: Hämta AP-fondernas aktier
-        run: |
-          python3 scripts/source-health.py ap "$RUNNER_TEMP/ap-health.json"
-          bash scripts/company-alarm.sh "$RUNNER_TEMP/ap-health.json"
-
       # Inflationen (SCB) och kronan (Riksbanken) på sidan Räntor. Behåller förra hämtningen om en källa inte svarar.
       - name: Hämta inflationen och kronan
         id: macro

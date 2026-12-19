@@ -2169,36 +2169,6 @@ Page "agare/" "agare" "Vem äger börsen? Hushåll, fonder och utlandet | Fondin
   "Hur stor del av Stockholmsbörsen ägs av hushåll, fonder och utländska ägare, och vilka bolag har flest aktieägare i Sverige. Ur SCB och Euroclear." `
   $defaultImg $owContent -Crumbs @("Vem äger börsen", "agare/")
 
-# Oljefonden och AP-fonderna (scripts/build-nbim.py och build-ap.py): största ägarandelarna tillsammans
-$sfContent = '<div class="page-head"><h1>Oljefonden och AP-fonderna</h1><p class="meta lead">Vad Norges oljefond och de svenska AP-fonderna äger på Stockholmsbörsen, och vad de ökat och minskat i.</p></div>'
-$nbj = NewsJson "nbim.json"
-$apj = NewsJson "ap.json"
-if ($nbj -and $apj) {
-  $sfRows = @{}
-  $sfKey = @{}
-  foreach ($c in @($nbj.companies)) {
-    if (-not $c.p -or -not $c.p[0] -or -not @($c.isins).Count) { continue }
-    $k = [string]@($c.isins)[0]
-    foreach ($i in @($c.isins)) { $sfKey[[string]$i] = $k }
-    $sfRows[$k] = @{ isins = @($c.isins); name = [string]$c.n; pct = [double]$c.p[0][0]; mkr = [double]$c.p[0][2] }
-  }
-  foreach ($r in @($apj.rows)) {
-    $k = $null
-    foreach ($i in @($r.isins)) { if ($sfKey.ContainsKey([string]$i)) { $k = $sfKey[[string]$i]; break } }
-    if (-not $k) { $k = [string]@($r.isins)[0]; $sfRows[$k] = @{ isins = @($r.isins); name = [string]$r.n; pct = 0.0; mkr = 0.0 } }
-    foreach ($p in $r.h.PSObject.Properties) { $sfRows[$k].pct += [double]$p.Value[0]; $sfRows[$k].mkr += [double]$p.Value[1] }
-  }
-  $rows = NewList
-  foreach ($x in @($sfRows.Values | Where-Object { $_.pct -gt 0 -and $_.name } | Sort-Object { -$_.pct } | Select-Object -First 30)) {
-    $rows.Add(@((NameLink $x.isins $x.name), ((Fmt $x.pct 1) + " %"), (BigSek ($x.mkr * 1e6))))
-  }
-  if ($rows.Count) { $sfContent += Block "Största ägarandelarna" (Table @("Bolag", "Andel tillsammans", "Värde") $rows) "section-gap" }
-  $sfContent += '<p class="desc section-gap">Källor: Norges Bank Investment Management, AP2, AP3 och AP4 (fondernas innehavslistor) och Finansinspektionen (AP7 Aktiefond). ' + (A "/#/om" "Mer om datan") + "</p>"
-}
-Page "statliga-fonder/" "statliga-fonder" "Oljefonden och AP-fonderna – vad de äger på börsen | Fondinsyn" `
-  "Vad Norges oljefond och AP2, AP3, AP4 och AP7 äger i svenska börsbolag, hur stor del av bolagen de äger tillsammans och vad de ökat och minskat i." `
-  $defaultImg $sfContent -Crumbs @("Oljefonden och AP-fonderna", "statliga-fonder/")
-
 # Storförvaltarna i USA (13F, scripts/build-13f.py) och insynshandel i USA (Form 4, scripts/build-us-insider.py)
 $wName = @{}
 if ($rawW) { foreach ($s in @($rawW.stocks)) { $wName[[string]$s[0]] = [string]$s[1] } }
@@ -2554,7 +2524,7 @@ $sb = New-Object System.Text.StringBuilder
 # Sidor som byggs om med ny data varje dag (insynshandel, blankning, pressmeddelanden, räntor) får dagens datum,
 # resten datumet då kvartalets data byggdes. Då läser sökmotorerna om de sidor som faktiskt ändrats.
 $today = (Get-Date).ToString("yyyy-MM-dd")
-$dailyRe = '^' + [regex]::Escape($BaseUrl) + '/((insyn|insyn-usa|insyn-finland|blankning|blankning-norden|blankare|aterkop|emissioner|flaggningar|flaggningar-usa|statliga-fonder|agare|bolagsrapporter|reaktioner|rantor|uppkop)/|lista/|$)'
+$dailyRe = '^' + [regex]::Escape($BaseUrl) + '/((insyn|insyn-usa|insyn-finland|blankning|blankning-norden|blankare|aterkop|emissioner|flaggningar|flaggningar-usa|agare|bolagsrapporter|reaktioner|rantor|uppkop)/|lista/|$)'
 foreach ($u in ($sitemap | Sort-Object -Unique)) {
   $mod = if ($u -match $dailyRe) { $today } else { $qMeta.built }
   [void]$sb.Append("<url><loc>" + (Esc $u) + "</loc><lastmod>" + $mod + "</lastmod></url>`n")

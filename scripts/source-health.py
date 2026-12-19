@@ -4,8 +4,8 @@
     python3 scripts/source-health.py <källa> <hälsokollen.json>
 
 Källor: flags (FI:s flaggningar), owners (SCB och Euroclear), us-insider (Form 4), 13f (storförvaltarna),
-riksgalden (statsskulden, auktionerna och statslåneräntan), us-owners (13D och 13G), nbim (oljefonden),
-ap (AP-fonderna) och macro (inflationen och kronan). Skriver {"problems": [...]} som scripts/company-alarm.sh läser.
+riksgalden (statsskulden, auktionerna och statslåneräntan), us-owners (13D och 13G), macro (inflationen och kronan),
+nordic-shorts (blankningen i Norden) och fi-insider (insynshandeln i Finland). Skriver {"problems": [...]} som scripts/company-alarm.sh läser.
 Gränserna är generösa: larmet ska betyda att något verkligen har slutat fungera, inte att en källa är sen en dag.
 """
 import json
@@ -158,38 +158,6 @@ def check_us_owners():
     return p
 
 
-def check_nbim():
-    p = []
-    d = load("nbim.json")
-    # Filen skrivs bara om när en ny lista finns, men "checked" sätts vid varje lyckad koll
-    c = d.get("checked") or d.get("built")
-    if not c or old(day(c), 3):
-        p.append("Oljefondens lista kontrollerades senast %s" % (c or "aldrig"))
-    periods = d.get("periods") or []
-    if not periods:
-        p.append("nbim.json har inga perioder")
-    elif old(day(periods[0]["date"]), 300):
-        # Halvårslistan kommer i augusti och februari
-        p.append("Oljefondens senaste lista gäller %s" % periods[0]["date"])
-    if len(d.get("companies") or []) < 50:
-        p.append("nbim.json har bara %d bolag" % len(d.get("companies") or []))
-    return p
-
-
-def check_ap():
-    p = []
-    d = load("ap.json")
-    built(d, "ap.json", p)
-    funds = {f["id"]: f for f in d.get("funds") or []}
-    for fid in ("ap2", "ap3", "ap4", "ap7"):
-        f = funds.get(fid)
-        if not f:
-            p.append("%s saknas i ap.json" % fid.upper())
-        elif old(day(f["date"]), 300 if fid != "ap7" else 200):
-            p.append("%s:s senaste lista gäller %s" % (fid.upper(), f["date"]))
-    return p
-
-
 def check_macro():
     p = []
     d = load("macro.json")
@@ -240,8 +208,6 @@ CHECKS = {
     "13f": check_13f,
     "riksgalden": check_riksgalden,
     "us-owners": check_us_owners,
-    "nbim": check_nbim,
-    "ap": check_ap,
     "macro": check_macro,
     "nordic-shorts": check_nordic_shorts,
     "fi-insider": check_fi_insider,

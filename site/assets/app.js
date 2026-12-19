@@ -1721,191 +1721,6 @@
   }
 
 
-  // ---------- Oljefonden och AP-fonderna, scripts/build-nbim.py och build-ap.py ----------
-
-  function needNbim() { return need("nbim", function () { return getJSON("data/nbim.json").then(function (d) { state.nbim = d; }); }); }
-  function needAp() { return need("ap", function () { return getJSON("data/ap.json").then(function (d) { state.ap = d; }); }); }
-  var SF_INFO = {
-    nbim: { short: "Oljefonden", name: "Norges oljefond", org: "Norges Bank Investment Management" },
-    ap2: { short: "AP2", name: "Andra AP-fonden", org: "Buffertfond i pensionssystemet" },
-    ap3: { short: "AP3", name: "Tredje AP-fonden", org: "Buffertfond i pensionssystemet" },
-    ap4: { short: "AP4", name: "Fjärde AP-fonden", org: "Buffertfond i pensionssystemet" },
-    ap7: { short: "AP7", name: "AP7 Aktiefond", org: "Statens förval i premiepensionen" }
-  };
-  var SF_ORDER = ["nbim", "ap2", "ap3", "ap4", "ap7"];
-  // Första AP-fondens aktier fördes över till AP3 och AP4 den 1 januari 2026
-  var AP1_MOVE = "2026-01-01";
-  function sfMoved(f) { return (f.id === "ap3" || f.id === "ap4") && f.prev && f.prev < AP1_MOVE && f.date >= AP1_MOVE; }
-
-  // Båda källorna samlade per bolag: {funds, rows, byIsin}. Ett bolag är alla dess aktieslag; andelen är av kapitalet.
-  function stateFunds() {
-    var okN = needNbim(), okA = needAp();
-    if (!okN || !okA) return null;
-    if (state.sf && state.sf.src === state.nbim && state.sf.src2 === state.ap && state.sf.q === state.q) return state.sf;
-    var funds = [], byIsin = {}, rows = [];
-    var entry = function (isins, name) {
-      var e = null;
-      isins.forEach(function (i) { if (!e && byIsin[i]) e = byIsin[i]; });
-      if (!e) { e = { isins: [], name: name, h: {} }; rows.push(e); }
-      isins.forEach(function (i) { if (e.isins.indexOf(i) < 0) e.isins.push(i); byIsin[i] = e; });
-      if (!e.name && name) e.name = name;
-      return e;
-    };
-    var n = state.nbim;
-    if (n && n.periods && n.periods.length) {
-      var p0 = n.periods[0], p1 = n.periods[1];
-      funds.push({ id: "nbim", date: p0.date, prev: p1 ? p1.date : null, mkr: p0.mkr, n: p0.n, url: "https://www.nbim.no/en/investments/all-investments/" });
-      n.companies.forEach(function (c) {
-        var cur = c.p[0], prev = c.p[1];
-        if (!cur && !prev) return;
-        var e = c.isins.length ? entry(c.isins, c.n) : (function () { var x = { isins: [], name: c.n, h: {} }; rows.push(x); return x; })();
-        e.h.nbim = [cur ? cur[0] : 0, cur ? cur[2] : 0, p1 ? (prev ? prev[0] : 0) : null];
-      });
-    }
-    var a = state.ap;
-    if (a && a.funds) {
-      a.funds.forEach(function (f) { funds.push({ id: f.id, date: f.date, prev: f.prev, mkr: f.mkr, n: f.n, url: f.url }); });
-      a.rows.forEach(function (r) {
-        var e = entry(r.isins, r.n);
-        Object.keys(r.h).forEach(function (fid) { e.h[fid] = r.h[fid]; });
-      });
-    }
-    funds.sort(function (x, y) { return SF_ORDER.indexOf(x.id) - SF_ORDER.indexOf(y.id); });
-    var se = quarterData().se;
-    rows.forEach(function (e) {
-      // Aktien på sajten: det aktieslag fonderna äger mest av
-      var best = null;
-      e.isins.forEach(function (i) { var s = se.byIsin[i]; if (s && (!best || (s.val2 || 0) > (best.val2 || 0))) best = s; });
-      e.s = best;
-      e.pct = 0; e.mkr = 0;
-      Object.keys(e.h).forEach(function (fid) { e.pct += e.h[fid][0] || 0; e.mkr += e.h[fid][1] || 0; });
-    });
-    // Bolag utan namn (ett papper som inte finns i någon av källorna) visas inte
-    rows = rows.filter(function (e) { return e.s || e.name; });
-    state.sf = { src: state.nbim, src2: state.ap, q: state.q, funds: funds, rows: rows, byIsin: byIsin };
-    return state.sf;
-  }
-  function sfPct(v) {
-    if (v == null) return "–";
-    if (!v) return "0 %";
-    return (v < 0.1 ? "under 0,1" : nf1.format(v)) + " %";
-  }
-  function sfChange(h, f) {
-    if (!h || h[2] == null || !f.prev) return '<span class="muted">–</span>';
-    var now = h[0] || 0, was = h[2] || 0;
-    if (!was && now) return '<span class="pos">Ny</span>';
-    if (was && !now) return '<span class="neg">Sålde allt</span>';
-    var d = now - was;
-    if (Math.abs(d) < 0.05) return '<span class="muted">Oförändrat</span>';
-    return '<span class="' + cls(d) + '">' + (d > 0 ? "+" : "−") + nf1.format(Math.abs(d)) + " p.e.</span>";
-  }
-  function sfNameCell(e, sub) {
-    var name = e.s ? e.s.name : prettyName(e.name || e.isins[0] || "");
-    return (e.s ? '<a href="' + stockHref(e.s) + '">' + esc(name) + "</a>" : '<span class="nm-plain">' + esc(name) + "</span>") + (sub ? '<span class="sub">' + sub + "</span>" : "");
-  }
-  function sfDate(f) { return dateText(f.date); }
-  function shortDate(d) { return shortStamp(d) + " " + d.slice(0, 4); }
-  var SF_NOTE = "Oljefonden och AP2, AP3 och AP4 redovisar sina innehav per 30 juni och 31 december, några veckor efteråt. AP7 Aktiefond rapporterar till Finansinspektionen varje kvartal som andra fonder. " +
-    "Andelen är av bolagets alla aktier, även aktieslag som inte är noterade. Oljefonden och AP2 anger själva sin andel, och för de andra fonderna räknas bolagets antal aktier fram ur de uppgifterna, eller ur Nasdaqs när de saknas.";
-  var sfState = { pick: "nbim" };
-
-  function viewStateFunds() {
-    document.title = "Oljefonden och AP-fonderna – vad de äger på Stockholmsbörsen – Fondinsyn";
-    var head = '<div class="page-head"><h1>Oljefonden och AP-fonderna</h1><p class="meta lead">Vad Norges oljefond och de svenska AP-fonderna äger på Stockholmsbörsen, ' +
-      "och vad de ökat och minskat i. Tillsammans är de några av de största ägarna i nästan alla stora börsbolag.</p></div>";
-    var sf = stateFunds();
-    if (!sf) return head + (failed("nbim") && failed("ap") ? errorBlock() : loadingBlock("Laddar innehaven…"));
-    if (!sf.funds.length) return head + errorBlock();
-    var total = sf.funds.reduce(function (t, f) { return t + f.mkr; }, 0);
-    var max = Math.max.apply(null, sf.funds.map(function (f) { return f.mkr; })) || 1;
-    var html = head;
-    // Fonderna: värdet i svenska aktier som staplar
-    html += '<section class="block section-gap"><div class="block-head"><h2>Fonderna</h2><span class="note">Tillsammans ' + bigSek(total * 1e6) + " i svenska aktier</span></div>" +
-      '<ul class="own-bars sf-bars">' + sf.funds.map(function (f) {
-        var i = SF_INFO[f.id];
-        return '<li><span class="ob-n"><b>' + esc(i.name) + '</b></span><span class="ob-r">' + int(f.n) + " bolag · " + shortDate(f.date) + '</span><span class="ob-track"><i style="width:' +
-          (f.mkr / max * 100).toFixed(1) + '%"></i></span><span class="ob-v">' + bigSek(f.mkr * 1e6) + "</span></li>";
-      }).join("") + "</ul></section>";
-
-    // Största ägarandelarna: alla fonderna i en tabell
-    var cur = sf.rows.filter(function (e) { return e.pct > 0; });
-    var fundCol = function (fid, hide) {
-      return { key: fid, label: SF_INFO[fid].short, hideSm: hide, cell: function (e) { var h = e.h[fid]; return h && h[0] ? sfPct(h[0]) : '<span class="muted">–</span>'; }, value: function (e) { return e.h[fid] ? e.h[fid][0] : 0; } };
-    };
-    var cols = [{ key: "name", label: "Bolag", align: "l", cls: "name", cell: function (e) { return sfNameCell(e, '<span class="show-sm-i">' + bigSek(e.mkr * 1e6) + "</span>"); }, value: function (e) { return e.s ? e.s.name : e.name; } }]
-      .concat(sf.funds.map(function (f) { return fundCol(f.id, true); }))
-      .concat([{ key: "pct", label: "Tillsammans", cell: function (e) { return "<b>" + sfPct(e.pct) + "</b>"; }, value: function (e) { return e.pct; } },
-        { key: "mkr", label: "Värde", hideSm: true, cell: function (e) { return bigSek(e.mkr * 1e6); }, value: function (e) { return e.mkr; } }]);
-    html += '<section class="block section-gap"><div class="block-head"><h2>Största ägarandelarna</h2><span class="note">' + int(cur.length) + " bolag</span></div>" +
-      '<p class="desc">Hur stor del av bolaget fonderna äger, var för sig och tillsammans. Sortera på en fond genom att klicka på rubriken.</p>' +
-      table("sf-all", cols, cur, { sort: { col: "pct", dir: -1 }, limit: 25, expand: true, csv: true }) + "</section>";
-
-    // Ökat och minskat, per fond
-    if (!sf.funds.some(function (f) { return f.id === sfState.pick; })) sfState.pick = sf.funds[0].id;
-    var f = sf.funds.filter(function (x) { return x.id === sfState.pick; })[0];
-    var btn = function (x) { return '<button type="button" class="seg-btn" data-sf-pick="' + x.id + '" aria-pressed="' + (x.id === f.id) + '">' + esc(SF_INFO[x.id].short) + "</button>"; };
-    html += '<section class="block section-gap"><div class="block-head"><h2>Ökat och minskat</h2><div class="seg sf-seg" role="group" aria-label="Fond">' + sf.funds.map(btn).join("") + "</div></div>";
-    if (!f.prev) {
-      html += '<p class="desc">' + esc(SF_INFO[f.id].name) + " har bara en lista än, per " + sfDate(f) + ".</p>";
-    } else if (sfMoved(f)) {
-      html += '<p class="notice">Första AP-fondens aktier fördes över till AP3 och AP4 den 1 januari 2026, när AP1 lades ner. Ökningarna mellan ' + dateText(f.prev) + " och " + dateText(f.date) +
-        " är därför till största delen överföringen och inte köp. Jämförelsen blir meningsfull igen med nästa lista.</p>";
-    } else {
-      var ch = sf.rows.filter(function (e) { var h = e.h[f.id]; return h && h[2] != null && Math.abs((h[0] || 0) - (h[2] || 0)) >= 0.05; })
-        .map(function (e) { var h = e.h[f.id]; return { e: e, h: h, d: (h[0] || 0) - (h[2] || 0) }; });
-      var up = ch.filter(function (x) { return x.d > 0; }).sort(function (a, b) { return b.d - a.d; });
-      var down = ch.filter(function (x) { return x.d < 0; }).sort(function (a, b) { return a.d - b.d; });
-      var chCols = function () {
-        return [
-          { key: "n", label: "Bolag", align: "l", cls: "name", cell: function (x) { return sfNameCell(x.e, x.h[1] ? bigSek(x.h[1] * 1e6) : ""); } },
-          { key: "p", label: "Andel", cell: function (x) { return x.h[0] ? sfPct(x.h[0]) : '<span class="muted">–</span>'; } },
-          { key: "c", label: "Förändring", cell: function (x) { return sfChange(x.h, f); } }
-        ];
-      };
-      html += '<p class="desc">Förändringen i andel av bolaget för ' + esc(SF_INFO[f.id].name) + " från " + dateText(f.prev) + " till " + dateText(f.date) +
-        ", i procentenheter. Andelen kan också ändras när bolaget ger ut eller drar in aktier.</p></section>" +
-        '<div class="grid-2 sf-grid">' +
-        block("Ökade mest", "", table("sf-up-" + f.id, chCols(), up, { static: true, limit: 10, expand: true, empty: "Inga ökningar." })) +
-        block("Minskade mest", "", table("sf-down-" + f.id, chCols(), down, { static: true, limit: 10, expand: true, empty: "Inga minskningar." })) + "</div>";
-    }
-    if (!f.prev || sfMoved(f)) html += "</section>";
-    html += '<section class="block section-gap"><div class="block-head"><h2>Om datan</h2></div><div class="text-block"><p>' + SF_NOTE + "</p>" +
-      "<p>Källor: " + sf.funds.map(function (x) {
-        return x.url ? '<a href="' + safeUrl(x.url) + '" target="_blank" rel="noopener">' + esc(SF_INFO[x.id].name) + " ↗</a>" : esc(SF_INFO[x.id].name) + " (Finansinspektionen)";
-      }).join(", ") + ". Oljefondens värden är omräknade från norska kronor med Norges Banks kurs samma dag. " +
-      "Raderna i AP-fondernas listor kontrolleras mot aktiekursen samma dag, och rader som inte stämmer tas inte med.</p></div></section>";
-    return html;
-  }
-
-  // Aktiesidan: vad oljefonden och AP-fonderna äger i bolaget
-  function stockStateFundsSection(isin) {
-    var sf = stateFunds();
-    if (!sf) return "";
-    var e = sf.byIsin[isin];
-    if (!e || !(e.pct > 0 || Object.keys(e.h).some(function (k) { return e.h[k][2]; }))) return "";
-    var rows = sf.funds.filter(function (f) { return e.h[f.id]; }).map(function (f) { return { f: f, h: e.h[f.id] }; });
-    var cols = [
-      { key: "f", label: "Fond", align: "l", cls: "name", cell: function (x) { return '<span class="nm-plain">' + esc(SF_INFO[x.f.id].name) + '</span><span class="sub">' + esc(SF_INFO[x.f.id].org) + '<span class="show-sm-i"> · ' + esc(sfDate(x.f)) + "</span></span>"; } },
-      { key: "p", label: "Andel", cell: function (x) { return sfPct(x.h[0]); }, value: function (x) { return x.h[0]; } },
-      { key: "v", label: "Värde", hideSm: true, cell: function (x) { return x.h[1] ? bigSek(x.h[1] * 1e6) : "–"; } },
-      { key: "c", label: "Förändring", cell: function (x) { return sfMoved(x.f) ? '<span class="muted" title="Inklusive aktierna från Första AP-fonden">Ej jämförbar</span>' : sfChange(x.h, x.f); } },
-      { key: "d", label: "Avser", align: "l", hideSm: true, cls: "muted", cell: function (x) { return esc(sfDate(x.f)); } }
-    ];
-    rows.sort(function (a, b) { return (b.h[0] || 0) - (a.h[0] || 0); });
-    return '<section class="block section-gap"><div class="block-head"><h2>Oljefonden och AP-fonderna</h2><span class="note">Tillsammans ' + sfPct(e.pct) + " av bolaget, " + bigSek(e.mkr * 1e6) + "</span></div>" +
-      '<p class="desc">Förändringen är i procentenheter sedan fondens förra lista. ' + SF_NOTE + "</p>" +
-      table("stock-sf-" + isin, cols, rows, { static: true }) +
-      '<a class="more" href="#/statliga-fonder">Allt oljefonden och AP-fonderna äger</a></section>';
-  }
-  function stateFundsSummary(isin, row) {
-    var sf = stateFunds();
-    var e = sf && sf.byIsin[isin];
-    if (!e || !(e.pct > 0)) return;
-    var top = sf.funds.filter(function (f) { return e.h[f.id] && e.h[f.id][0]; }).sort(function (a, b) { return e.h[b.id][0] - e.h[a.id][0]; })[0];
-    row("Statliga fonder", "Oljefonden och AP-fonderna äger tillsammans <b>" + sfPct(e.pct) + "</b> av bolaget" +
-      (top ? ", mest " + esc(SF_INFO[top.id].short === "Oljefonden" ? "oljefonden" : SF_INFO[top.id].short) + " med " + sfPct(e.h[top.id][0]) : "") + ".", "statliga");
-  }
-
   // ---------- Stora ägare i USA: Schedule 13D och 13G hos SEC, scripts/build-us-owners.py ----------
 
   function needUsOwners() {
@@ -2539,7 +2354,6 @@
       var fresh = fl && fl.filter(function (f) { return f.date >= daysAgo(90); })[0];
       if (fresh) row("Stora ägare", esc(holderText(fresh.holder)) + " gick " + (fresh.dir > 0 ? '<b class="pos">över ' : '<b class="neg">under ') + thrText(fresh.thr) + "</b> den " + dateText(fresh.date) + ".", "ägare");
     }
-    if (!world) stateFundsSummary(isin, row);
     if (world) { nordicShortSummary(isin, row); fiInsiderSummary(isin, row); }
     usSummaryRows(isin, row);
     usOwnersSummary(isin, row);
@@ -2653,7 +2467,7 @@
     html += stockShortSection(isin);
     if (world) html += nordicShortSection(isin) + stockFiInsiderSection(isin);
     html += stockInsiderSection(isin);
-    if (!world) html += stockFlagSection(isin) + stockStateFundsSection(isin);
+    if (!world) html += stockFlagSection(isin);
     if (isUs(isin)) html += stockUsInsiderSection(isin) + stockUsOwnersSection(isin) + stockF13Section(isin);
     if (!world) html += embedBox(isin, name);
 
@@ -4962,7 +4776,7 @@
           items.push({ kind: "Blankare", label: h.name, sub: h.positions.length + " aktier blankade", href: holderHref(h.name) });
         });
       }
-      var pages = [["Sektorer", "/sektor/"], ["Insynshandel", "#/insyn"], ["Stora ägare och flaggningar", "#/flaggningar"], ["Stora ägare i USA (13D och 13G)", "#/flaggningar-usa"], ["Oljefonden och AP-fonderna", "#/statliga-fonder"], ["AP-fonderna", "#/statliga-fonder"], ["Inflationen och kronan", "#/rantor"], ["Blankning i Norden (Norge, Danmark, Finland)", "#/blankning-norden"], ["Insynshandel i Finland", "#/insyn-finland"], ["Vem äger börsen", "#/agare"], ["Folkaktierna", "#/agare"], ["Storförvaltarna i USA (13F)", "#/storforvaltare"], ["Berkshire Hathaway", "#/storforvaltare/berkshire"], ["Norska oljefonden", "#/storforvaltare/norges"], ["Insynshandel i USA", "#/insyn-usa"], ["Statsskulden och statens auktioner", "#/rantor"], ["Återköp av egna aktier", "#/aterkop"], ["Nyemissioner", "#/emissioner"], ["Bolagens rapporter och rapportkalender", "#/bolagsrapporter"], ["Börsens reaktion på rapporterna", "#/reaktioner"], ["Large Cap", "#/lista/large-cap"], ["Mid Cap", "#/lista/mid-cap"], ["Small Cap", "#/lista/small-cap"], ["First North", "#/lista/first-north"], ["Räntor", "#/rantor"], ["Räntefonder", "#/fonder/rantefonder"], ["Fondbolag", "#/fondbolag"],["Ordlista och vanliga frågor", "#/ordlista"], ["Blankning", "#/blankning"], ["Blankare", "#/blankare"], ["Kvartalsrapport", "#/rapport"], ["Uppköp", "#/uppkop"], ["Avgiftskollen", "#/avgifter"], ["Risk och avkastning", "#/risk"], ["Kända förvaltare", "#/forvaltare"], ["Min fondportfölj", "#/portfolj"], ["Jämför fonder", "#/jamfor"], ["Om datan", "#/om"], ["Kontakt", "#/kontakt"]];
+      var pages = [["Sektorer", "/sektor/"], ["Insynshandel", "#/insyn"], ["Stora ägare och flaggningar", "#/flaggningar"], ["Stora ägare i USA (13D och 13G)", "#/flaggningar-usa"], ["Inflationen och kronan", "#/rantor"], ["Blankning i Norden (Norge, Danmark, Finland)", "#/blankning-norden"], ["Insynshandel i Finland", "#/insyn-finland"], ["Vem äger börsen", "#/agare"], ["Folkaktierna", "#/agare"], ["Storförvaltarna i USA (13F)", "#/storforvaltare"], ["Berkshire Hathaway", "#/storforvaltare/berkshire"], ["Norska oljefonden", "#/storforvaltare/norges"], ["Insynshandel i USA", "#/insyn-usa"], ["Statsskulden och statens auktioner", "#/rantor"], ["Återköp av egna aktier", "#/aterkop"], ["Nyemissioner", "#/emissioner"], ["Bolagens rapporter och rapportkalender", "#/bolagsrapporter"], ["Börsens reaktion på rapporterna", "#/reaktioner"], ["Large Cap", "#/lista/large-cap"], ["Mid Cap", "#/lista/mid-cap"], ["Small Cap", "#/lista/small-cap"], ["First North", "#/lista/first-north"], ["Räntor", "#/rantor"], ["Räntefonder", "#/fonder/rantefonder"], ["Fondbolag", "#/fondbolag"],["Ordlista och vanliga frågor", "#/ordlista"], ["Blankning", "#/blankning"], ["Blankare", "#/blankare"], ["Kvartalsrapport", "#/rapport"], ["Uppköp", "#/uppkop"], ["Avgiftskollen", "#/avgifter"], ["Risk och avkastning", "#/risk"], ["Kända förvaltare", "#/forvaltare"], ["Min fondportfölj", "#/portfolj"], ["Jämför fonder", "#/jamfor"], ["Om datan", "#/om"], ["Kontakt", "#/kontakt"]];
       pages.forEach(function (pg) { if (scoreMatch(pg[0], q) >= 0) items.push({ kind: "Sidor", label: pg[0], sub: "", href: pg[1] }); });
       // Inga exakta träffar: sök igen med stavfel tillåtna
       if (!items.length && !search.fuzzy) { search.fuzzy = true; try { runSearch(); } finally { search.fuzzy = false; } return; }
@@ -7003,9 +6817,8 @@
       '<a href="#/flaggningar">Stora ägare</a> · <a href="#/agare">Vem äger börsen?</a></p>' +
       "<p>Insynshandeln och storförvaltarnas innehav i amerikanska aktier kommer från SEC (Form 4 och 13F), statsskulden från SCB och Riksgälden, och statens auktioner och statslåneräntan från Riksgälden. " +
       '<a href="#/insyn-usa">Insynshandel i USA</a> · <a href="#/storforvaltare">Storförvaltarna</a></p>' +
-      "<p>Oljefondens innehav kommer från Norges Bank Investment Management, AP2:s, AP3:s och AP4:s från fondernas egna innehavslistor och AP7 Aktiefonds från Finansinspektionen. " +
-      "Stora ägare i amerikanska bolag kommer från anmälningarna till SEC (Schedule 13D och 13G), inflationen från SCB och kronans kurs från Riksbanken. " +
-      '<a href="#/statliga-fonder">Oljefonden och AP-fonderna</a> · <a href="#/flaggningar-usa">Stora ägare i USA</a> · <a href="#/rantor">Inflationen och kronan</a></p>' +
+      "<p>Stora ägare i amerikanska bolag kommer från anmälningarna till SEC (Schedule 13D och 13G), inflationen från SCB och kronans kurs från Riksbanken. " +
+      '<a href="#/flaggningar-usa">Stora ägare i USA</a> · <a href="#/rantor">Inflationen och kronan</a></p>' +
       "<p>Blankningen i Norge, Danmark och Finland kommer från tillsynsmyndigheternas register (Finanstilsynet i Norge och Danmark, Finanssivalvonta i Finland), och insynshandeln i Finland från bolagens anmälningar på Nasdaq Helsingfors. " +
       '<a href="#/blankning-norden">Blankning i Norden</a> · <a href="#/insyn-finland">Insynshandel i Finland</a></p>' +
       "<p>Informationen på sidan är inte investeringsrådgivning.</p></div>";
@@ -7423,16 +7236,16 @@
   var SECTIONS = {
     // Ordningen i items är ordningen i rullgardinen på mobilen; cols är spalterna i den utfällda menyn i menyraden
     aktier: { label: "Aktier och marknad", items: [["aktier", "Alla aktier", "#/aktier"], ["sektor", "Sektorer", "/sektor/"], ["lista", "Börslistor", "#/lista/large-cap"], ["bolagsrapporter", "Bolagens rapporter", "#/bolagsrapporter"],
-      ["agare", "Vem äger börsen", "#/agare"], ["flaggningar", "Stora ägare", "#/flaggningar"], ["statliga-fonder", "Oljefonden och AP-fonderna", "#/statliga-fonder"], ["storforvaltare", "Storförvaltarna", "#/storforvaltare"], ["agarandel", "Fondernas ägarandel", "#/agarandel"],
+      ["agare", "Vem äger börsen", "#/agare"], ["flaggningar", "Stora ägare", "#/flaggningar"], ["storforvaltare", "Storförvaltarna", "#/storforvaltare"], ["agarandel", "Fondernas ägarandel", "#/agarandel"],
       ["insyn", "Insynshandel", "#/insyn"], ["blankning", "Blankning", "#/blankning"], ["aterkop", "Återköp", "#/aterkop"], ["emissioner", "Nyemissioner", "#/emissioner"], ["uppkop", "Uppköp", "#/uppkop"]],
-      cols: [["Aktierna", ["aktier", "sektor", "lista", "bolagsrapporter"]], ["Ägarna", ["agare", "agarandel", "flaggningar", "statliga-fonder", "storforvaltare"]], ["Affärer", ["insyn", "blankning", "aterkop", "emissioner", "uppkop"]]] },
+      cols: [["Aktierna", ["aktier", "sektor", "lista", "bolagsrapporter"]], ["Ägarna", ["agare", "agarandel", "flaggningar", "storforvaltare"]], ["Affärer", ["insyn", "blankning", "aterkop", "emissioner", "uppkop"]]] },
     fonder: { label: "Fonder", items: [["fonder", "Alla fonder", "#/fonder"], ["fondbolag", "Fondbolag", "#/fondbolag"], ["forvaltare", "Kända förvaltare", "#/forvaltare"], ["jamfor", "Jämför fonder", "#/jamfor"],
       ["sparande", "Fondsparandet", "#/sparande"], ["avgifter", "Avgiftskollen", "#/avgifter"], ["risk", "Risk och avkastning", "#/risk"]],
       cols: [["Fonderna", ["fonder", "fondbolag", "forvaltare", "jamfor"]], ["Sparandet och avgifterna", ["sparande", "avgifter", "risk"]]] },
     om: { label: "Om Fondinsyn", items: [["om", "Om datan", "#/om"], ["metod", "Metodrapport", "#/metod"], ["ordlista", "Ordlista", "#/ordlista"], ["data", "Data och API", "/oppen-data/"], ["kontakt", "Kontakt", "#/kontakt"]] }
   };
   // Sidor som hör till en avdelning i menyraden (blankning, uppköp och insynshandel under Aktier, ägarandel och sparande under Fonder, emittenterna under Räntor)
-  var PAGE_SECTION = { aktie: "aktier", sektor: "aktier", bolagsrapporter: "aktier", reaktioner: "aktier", lista: "aktier", aterkop: "aktier", emissioner: "aktier", flaggningar: "aktier", "flaggningar-usa": "aktier", "statliga-fonder": "aktier", agare: "aktier", storforvaltare: "aktier", "insyn-usa": "aktier", "insyn-finland": "aktier", "blankning-norden": "aktier", insyn: "aktier", blankning: "aktier", blankare: "aktier", uppkop: "aktier", rantor: "rantor", emittent: "rantor",
+  var PAGE_SECTION = { aktie: "aktier", sektor: "aktier", bolagsrapporter: "aktier", reaktioner: "aktier", lista: "aktier", aterkop: "aktier", emissioner: "aktier", flaggningar: "aktier", "flaggningar-usa": "aktier", agare: "aktier", storforvaltare: "aktier", "insyn-usa": "aktier", "insyn-finland": "aktier", "blankning-norden": "aktier", insyn: "aktier", blankning: "aktier", blankare: "aktier", uppkop: "aktier", rantor: "rantor", emittent: "rantor",
     fond: "fonder", fondbolag: "fonder", sparande: "fonder", agarandel: "aktier", forvaltare: "fonder", avgifter: "fonder", risk: "fonder", jamfor: "fonder",
     ordlista: "om", kontakt: "om", metod: "om", data: "om" };
   // Aktier, Fonder och Om i menyraden fälls ut med avdelningens sidor, i stället för en rad med flikar på sidan
@@ -7472,7 +7285,7 @@
 
   // Kvartalsrapporten har egna flikar för marknaden
   var MARKET_PAGES = { oversikt: 1, aktier: 1, fonder: 1, fondbolag: 1 };
-  var NO_SUBBAR = { "blankning-norden": 1, "insyn-finland": 1, flaggningar: 1, "flaggningar-usa": 1, "statliga-fonder": 1, agare: 1, storforvaltare: 1, "insyn-usa": 1, risk: 1, insyn: 1, blankning: 1, blankare: 1, uppkop: 1, sparande: 1, rantor: 1, emittent: 1, om: 1, metod: 1, ordlista: 1, kontakt: 1, finnsinte: 1, data: 1, integritet: 1 };
+  var NO_SUBBAR = { "blankning-norden": 1, "insyn-finland": 1, flaggningar: 1, "flaggningar-usa": 1, agare: 1, storforvaltare: 1, "insyn-usa": 1, risk: 1, insyn: 1, blankning: 1, blankare: 1, uppkop: 1, sparande: 1, rantor: 1, emittent: 1, om: 1, metod: 1, ordlista: 1, kontakt: 1, finnsinte: 1, data: 1, integritet: 1 };
   // #/fonder/rantefonder öppnar fondlistan filtrerad på en fondtyp
   var FUND_TYPE_SLUGS = { aktiefonder: "equity", rantefonder: "rante", blandfonder: "bland", fondandelsfonder: "fof", indexfonder: "index" };
 
@@ -7513,7 +7326,6 @@
       case "aterkop": html = viewBuybacks(); break;
       case "flaggningar": html = viewFlags(); break;
       case "flaggningar-usa": html = viewUsFlags(); break;
-      case "statliga-fonder": html = viewStateFunds(); break;
       case "agare": html = viewOwners(); break;
       case "insyn-usa": html = viewUsInsider(); break;
       case "insyn-finland": html = viewFiInsider(); break;
@@ -7644,7 +7456,6 @@
       ["Blankning", head(".block-head h2", /^Blankning/)],
       ["Insyn", head(".block-head h2", /^Insynshandel/)],
       ["Ägare", head(".block-head h2", /^Stora ägare/)],
-      ["Statliga", head(".block-head h2", /^Oljefonden och AP-fonderna/)],
       ["Förvaltare", head(".block-head h2", /^Storförvaltarna/)],
       ["Fonderna", head(".block-head h2", /^Fondernas affärer/)]
     ].filter(function (x) { return x[1]; });
@@ -8073,8 +7884,6 @@
     if (dp) { doubleFilter.period = dp.getAttribute("data-double-period"); var dy = window.scrollY; render(); window.scrollTo(0, dy); return; }
     var nc = e.target.closest("[data-nordic-cc]");
     if (nc) { nordicState.cc = nc.getAttribute("data-nordic-cc"); var ny = window.scrollY; render(); window.scrollTo(0, ny); return; }
-    var sp = e.target.closest("[data-sf-pick]");
-    if (sp) { sfState.pick = sp.getAttribute("data-sf-pick"); var sy = window.scrollY; render(); window.scrollTo(0, sy); return; }
     var rr = e.target.closest("[data-rate-range]");
     if (rr) { rateState.range = +rr.getAttribute("data-rate-range"); var ry2 = window.scrollY; render(); window.scrollTo(0, ry2); return; }
     var fundTr = e.target.closest("[data-fund-trades]");
