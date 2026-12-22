@@ -826,7 +826,9 @@
       return '<a class="tk" href="' + href + '"' + (title ? ' title="' + esc(title) + '"' : "") + '><span class="tk-l">' + label + '</span><span class="tk-v">' + value + "</span>" +
         (chg ? '<span class="tk-c ' + chg[1] + '">' + chg[0] + "</span>" : "") + "</a>";
     };
-    var parts = ['<span class="tk-live">Uppdaterad ' + esc(shortStamp(f.built)) + "</span>"];
+    var fresh = isNewSince(f.built);
+    var parts = ['<span class="tk-live' + (fresh ? " fresh" : "") + '">Uppdaterad ' + esc(shortStamp(f.built)) + "</span>" +
+      (fresh ? '<span class="tk-new">Nytt sedan ditt förra besök</span>' : "")];
     (f.rates || []).forEach(function (r) {
       if (r[0] === "SEGVB2YC") return;
       var nx = r[0] === "SECBREPOEFF" ? policyNext(f.next, r[2]) : null;
@@ -839,6 +841,30 @@
     if (f.shorts && f.shorts[0]) parts.push(item("#/blankning", "Mest blankad", esc(shortCo(f.shorts[0][0])) + " " + nf1.format(f.shorts[0][2]) + " %"));
     el.innerHTML = parts.join("");
   }
+  // Nytt sedan förra besöket. Tiden för förra besöket sparas i webbläsaren i lokal tid, samma form som källornas
+  // tidsstämplar ("2026-12-21 20:43"). Under ett besök gäller samma jämförelsetid, så att märkningen ligger kvar
+  // när man byter sida. Första besöket märker ingenting.
+  function localStamp(d) {
+    var p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+  var LAST_VISIT = (function () {
+    try {
+      var prev = sessionStorage.getItem("ff-prev-visit");
+      if (prev === null) { prev = localStorage.getItem("ff-visit") || ""; sessionStorage.setItem("ff-prev-visit", prev); }
+      localStorage.setItem("ff-visit", localStamp(new Date()));
+      return prev || null;
+    } catch (e) { return null; }
+  })();
+  var BOOT = Date.now();
+  // Tidsstämpel ("2026-12-21 20:43") efter förra besöket
+  function isNewSince(stamp) { return !!(LAST_VISIT && stamp && String(stamp) > LAST_VISIT); }
+  // Bara ett datum: räknas som nytt först dagen efter förra besöket, så att inget som redan visades märks
+  function isNewDay(day) { return !!(LAST_VISIT && day && String(day).slice(0, 10) > LAST_VISIT.slice(0, 10)); }
+  function newTag(on) { return on ? ' <span class="label tag-new">Ny</span>' : ""; }
+  // Rader som är nya markeras kort när sidan först ritas (inte vid varje omritning senare under besöket)
+  function newLi(on) { return on ? '<li class="is-new' + (Date.now() - BOOT < 12000 ? " flash" : "") + '">' : "<li>"; }
+
   // "2026-10-15 06:12" blir "15 okt 06:12"
   function shortStamp(s) {
     var m = /^(\d{4})-(\d\d)-(\d\d)(?: (\d\d:\d\d))?/.exec(s || "");
@@ -859,9 +885,9 @@
     }
     var se = quarterData().se;
     var href = function (isin) { return se && se.byIsin[isin] ? "#/aktie/" + isin : null; };
-    var name = function (n, isin, sub) {
+    var name = function (n, isin, sub, isNew) {
       var h = href(isin);
-      return '<span class="mod-n">' + (h ? '<a href="' + h + '">' + esc(shortCo(n)) + "</a>" : esc(shortCo(n))) + (sub ? '<span class="mod-s">' + sub + "</span>" : "") + "</span>";
+      return '<span class="mod-n">' + (h ? '<a href="' + h + '">' + esc(shortCo(n)) + "</a>" : esc(shortCo(n))) + newTag(isNew) + (sub ? '<span class="mod-s">' + sub + "</span>" : "") + "</span>";
     };
     var out = [];
     if (f.insider) {
@@ -872,7 +898,8 @@
         "Insiders köpte för <b>" + bigSek(ins.buy30) + "</b>" + (ins.close30 ? closeNote(ins.buy30, ins.close30[0]) : "") + " och sålde för " + bigSek(ins.sell30) +
           (ins.close30 ? closeNote(ins.sell30, ins.close30[1]) : "") + " de senaste 30 dagarna.",
         insTop.length ? '<ul class="mod-list">' + insTop.slice(0, 4).map(function (r) {
-          return "<li>" + name(r[0], r[1], (r[6] ? "Närstående till " : "") + esc(personName(r[2])) + (r[3] ? " · " + esc(r[3]) : "")) + '<span class="mod-v pos">' + bigSek(r[4]) + "</span></li>";
+          var nw = isNewDay(r[5]);
+          return newLi(nw) + name(r[0], r[1], (r[6] ? "Närstående till " : "") + esc(personName(r[2])) + (r[3] ? " · " + esc(r[3]) : ""), nw) + '<span class="mod-v pos">' + bigSek(r[4]) + "</span></li>";
         }).join("") + "</ul>" : '<p class="desc">Inga större köp de senaste två veckorna.</p>'));
     }
     if (f.shorts && f.shorts.length) {
@@ -922,8 +949,8 @@
       .sort(function (a, b) { return a.r[1] < b.r[1] ? -1 : a.r[1] > b.r[1] ? 1 : 0; });
     if (!recent.length && !next.length) return "";
     var day = function (d) { return d === today ? "i dag" : shortStamp(d); };
-    var nameCell = function (s, sub) {
-      return '<span class="mod-n"><a href="#/aktie/' + s.isin + '">' + esc(shortCo(s.name)) + '</a><span class="mod-s">' + sub + "</span></span>";
+    var nameCell = function (s, sub, isNew) {
+      return '<span class="mod-n"><a href="#/aktie/' + s.isin + '">' + esc(shortCo(s.name)) + "</a>" + newTag(isNew) + '<span class="mod-s">' + sub + "</span></span>";
     };
     var recentHtml = recent.map(function (x) {
       var r = x.r, rev = r[4], ebit = r[5], v = "", what = "";
@@ -939,7 +966,8 @@
         what = "aktien på rapportdagen";
       }
       var per = r[2] ? periodText(r[2], 3) : "";
-      return "<li>" + nameCell(x.s, day(r[1]) + (per ? " · " + per : "") + (what ? " · " + what : "")) + (v || '<span class="mod-v muted">–</span>') + "</li>";
+      var nw = isNewDay(r[1]);
+      return newLi(nw) + nameCell(x.s, day(r[1]) + (per ? " · " + per : "") + (what ? " · " + what : ""), nw) + (v || '<span class="mod-v muted">–</span>') + "</li>";
     }).join("");
     var nextHtml = next.map(function (x) {
       var r = x.r;
@@ -1032,8 +1060,9 @@
     if (!list.length) return "";
     return '<section class="block section-gap news-latest"><div class="block-head"><h2>Pressmeddelanden</h2><span class="note">Från bolagen som fonderna äger mest av</span></div>' +
       '<ul class="nw-list nw-front">' + list.map(function (r) {
-        return '<li><span class="nw-date">' + esc(r[0] === new Date().toISOString().slice(0, 10) ? r[1] : shortStamp(r[0])) + "</span>" +
-          '<span class="nw-co"><a href="' + stockHref(r.s) + '">' + esc(shortCo(r.s.name)) + "</a>" + newsTag(r[5]) + "</span>" +
+        var nw = isNewSince(r[0] + " " + (r[1] || "00:00"));
+        return newLi(nw) + '<span class="nw-date">' + esc(r[0] === localStamp(new Date()).slice(0, 10) ? r[1] : shortStamp(r[0])) + "</span>" +
+          '<span class="nw-co"><a href="' + stockHref(r.s) + '">' + esc(shortCo(r.s.name)) + "</a>" + newsTag(r[5]) + newTag(nw) + "</span>" +
           '<a class="nw-title" href="' + safeUrl(mfnHref(r[4])) + '" target="_blank" rel="noopener">' + esc(r[3]) + "</a></li>";
       }).join("") + "</ul></section>";
   }
@@ -1114,7 +1143,7 @@
   }
   function flagShare(f) {
     // Andelen med två decimaler; nära gränsvärdet tre, så att 4,997 % inte visas som 5,00 %
-    var near = Math.abs(f.pct - f.thr) < 0.01;
+    var near = f.pct !== f.thr && nf2.format(f.pct) === nf2.format(f.thr);
     return (near ? nf3.format(f.pct) : nf2.format(f.pct)) + " %";
   }
   function flagUrl(f) { return "https://finanscentralen.fi.se/search/EditFlagging.aspx?id=" + encodeURIComponent(f.id); }
@@ -1193,7 +1222,8 @@
     if (!needFlagsLatest() || !state.flagsLatest) return "";
     var withStock = state.flagsLatest.list.map(function (f) { return { f: f, s: flagStock(f) }; }).filter(function (x) { return x.s; });
     var li = function (x) {
-      return '<li><span class="mod-n"><a href="' + stockHref(x.s) + '">' + esc(shortCo(x.s.name)) + '</a><span class="mod-s">' + esc(holderText(x.f.holder)) + " · " + esc(shortStamp(x.f.pub.slice(0, 10))) +
+      var nw = isNewSince(x.f.pub);
+      return newLi(nw) + '<span class="mod-n"><a href="' + stockHref(x.s) + '">' + esc(shortCo(x.s.name)) + "</a>" + newTag(nw) + '<span class="mod-s">' + esc(holderText(x.f.holder)) + " · " + esc(shortStamp(x.f.pub.slice(0, 10))) +
         '</span></span><span class="mod-v ' + (x.f.dir > 0 ? "pos" : "neg") + '">' + flagShare(x.f) + "</span></li>";
     };
     var ups = withStock.filter(function (x) { return x.f.dir > 0; }).slice(0, 5), downs = withStock.filter(function (x) { return x.f.dir < 0; }).slice(0, 5);

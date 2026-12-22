@@ -44,6 +44,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
+      # Svensk tid i alla tidsstämplar ("Uppdaterad 21 dec 06:12"); schemat ovan är fortfarande i UTC
+      TZ: Europe/Stockholm
       # "true" i de extra körningarna mitt på dagen och på kvällen
       MIDDAY: ${{ github.event_name == 'schedule' && github.event.schedule != '0 5 * * *' }}
     steps:
