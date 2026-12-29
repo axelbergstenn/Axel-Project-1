@@ -2337,11 +2337,14 @@
         react: r[9]
       });
     });
-    // Perioderna med flest rapporter; den senaste med minst tio rapporter är förvald
+    // Perioder med minst tio rapporter. Förvalt är det senaste vanliga kvartalet: några få bolag med brutet räkenskapsår
+    // (aug–okt) ska inte gömma de femhundra andra.
     var perCount = {};
     all.forEach(function (x) { var k = x.p + "/" + x.m; perCount[k] = (perCount[k] || 0) + 1; });
     var pers = Object.keys(perCount).filter(function (k) { return perCount[k] >= 10; }).sort().reverse();
-    if (!reportsFilter.per || (reportsFilter.per !== "alla" && pers.indexOf(reportsFilter.per) < 0)) reportsFilter.per = pers[0] || "alla";
+    if (!reportsFilter.per || (reportsFilter.per !== "alla" && pers.indexOf(reportsFilter.per) < 0)) {
+      reportsFilter.per = pers.filter(function (k) { return +k.slice(5, 7) % 3 === 0; })[0] || pers[0] || "alla";
+    }
     var picked = all.filter(function (x) {
       return (reportsFilter.per === "alla" || x.p + "/" + x.m === reportsFilter.per) && (!reportsFilter.list || x.list === reportsFilter.list);
     });
@@ -8005,6 +8008,7 @@
   function countUp() {
     if (reduceMotion) return;
     app.querySelectorAll(".count").forEach(function (el, n) {
+      if (el.closest(".toolbar")) return; // antalet rader ("538 rapporter") ska stämma direkt när man filtrerar
       var txt = el.textContent, key = lastRouteKey + "|" + n + "|" + txt;
       if (counted[key]) return;
       counted[key] = 1;
