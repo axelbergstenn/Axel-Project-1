@@ -132,7 +132,7 @@
       var p = (location.hash.replace(/^#\/?/, "").split("?")[0] || document.body.getAttribute("data-route") || "oversikt").split("/")[0];
       document.body.setAttribute("data-page", p);
       document.getElementById("marketSwitch").hidden = !window.FF_BAR.market[p];
-      if (window.FF_BAR.none[p]) document.querySelector(".subbar").style.display = "none";
+      if (window.FF_BAR.none[p] || (document.body.hasAttribute("data-keep") && !location.hash)) document.querySelector(".subbar").style.display = "none";
     })();
   </script>
 

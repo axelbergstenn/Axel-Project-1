@@ -1495,17 +1495,17 @@ Write-Host "  $($worldReports.Count) rapporter för globala aktier"
 
 $rows = NewList
 foreach ($r in $reportList) {
-  $w = if ($worldReports.ContainsKey($r.q)) { A "/rapport/$($r.slug)/utland/" ("Globala aktier " + $r.label) } else { "–" }
-  $rows.Add(@((A "/rapport/$($r.slug)/" $r.label), (Esc $r.headline), $w))
+  $w = if ($worldReports.ContainsKey($r.q)) { A "/rapport/$($r.slug)/utland/" "Rapporten" } else { "–" }
+  $rows.Add(@((A "/rapport/$($r.slug)/" $r.headline), (Esc $r.label), $w))
 }
 Page "rapport/" "rapport" "Kvartalsrapporter – vad fonderna köpte och sålde | Fondinsyn" "Varje kvartal: vilka svenska aktier fonderna köpte och sålde mest, sektorerna de flyttade pengar till och de längsta köpsviterna." $defaultImg -Crumbs @("Kvartalsrapporter", "rapport/") -Keep (
-  '<div class="page-head"><h1>Kvartalsrapporter</h1></div><p class="lead">En sammanfattning per kvartal av vad svenska fonder köpte och sålde, både svenska och globala aktier. Byggd på innehaven som fondbolagen rapporterar till Finansinspektionen.</p>' +
-  (Table @("Kvartal", "Svenska aktier", "Globala aktier") $rows))
+  '<div class="page-head"><h1>Kvartalsrapporter</h1><p class="meta lead">En sammanfattning per kvartal av vad svenska fonder köpte och sålde, både svenska och globala aktier. Byggd på innehaven som fondbolagen rapporterar till Finansinspektionen.</p></div>' +
+  '<div class="section-gap full-names">' + (Table @("Svenska aktier", "Kvartal", "Globala aktier") $rows) + "</div>")
 $rows = NewList
 foreach ($r in $enList) { $rows.Add(@((A "/en/report/$($r.slug)/" $r.headline), (Esc $r.label))) }
 Page "en/" "en" "Fondinsyn in English – what Swedish funds buy and sell" "Quarterly reports in English on what Swedish mutual funds bought and sold, based on the holdings funds report to Finansinspektionen." $defaultImg -Crumbs @("Reports in English", "en/") -Keep -Lang "en" (
   '<div lang="en"><div class="page-head"><h1>Reports in English</h1><p class="meta lead">Every quarter, Swedish mutual funds report their full holdings to Finansinspektionen, the Swedish financial supervisory authority. Fondinsyn compares them with the previous quarter to show what the funds bought and sold. These are short English summaries; the full reports, stock pages and fund pages are in Swedish.</p></div>' +
-  '<div class="section-gap">' + (Table @("Report", "Quarter") $rows) + "</div></div>")
+  '<div class="section-gap full-names">' + (Table @("Report", "Quarter") $rows) + "</div></div>")
 Write-Host "  $($reportList.Count) kvartalsrapporter"
 
 # ---------- Sektorsidor (/sektor/<sektor>/): vad fonderna köper och äger inom varje bransch ----------

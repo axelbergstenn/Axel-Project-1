@@ -578,6 +578,7 @@ td.rank { color: var(--fg-muted); width: 1%; font-size: var(--fs-label); }
 td.name { max-width: 340px; min-width: 9em; white-space: normal; }
 td.name > a, td.name > .nm-plain { color: var(--fg); font-weight: 600; display: block; letter-spacing: -0.005em; font-size: var(--fs-body); }
 td.name > a { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.full-names td.name > a { display: block; overflow: visible; } /* rapportlistorna: hela rubriken, bolaget står sist */
 td.name > a:hover { color: var(--link); text-decoration: none; }
 td .sub { font-size: var(--fs-sm); color: var(--fg-muted); font-weight: 400; margin-top: 2px; line-height: 1.4; max-height: 2.8em; overflow: hidden; }
 td .sub:not(.show-sm) { display: block; }

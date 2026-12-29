@@ -7836,8 +7836,9 @@
     $("marketSwitch").hidden = !MARKET_PAGES[r.page];
     syncWatchCount();
     if (r.page === "bevakning") $("watchBtn").setAttribute("aria-current", "page"); else $("watchBtn").removeAttribute("aria-current");
-    // Raden med kvartalets jämförelse och "Utan indexfonder" gäller fondinnehaven och döljs på sidor utan dem
-    document.querySelector(".subbar").style.display = NO_SUBBAR[r.page] || app.querySelector("[data-notfound]") ? "none" : "";
+    // Raden med kvartalets jämförelse och "Utan indexfonder" gäller fondinnehaven och döljs på sidor utan dem,
+    // och på de färdigbyggda sidorna som appen inte ritar om (där händer inget när man slår på reglaget)
+    document.querySelector(".subbar").style.display = NO_SUBBAR[r.page] || (pageKeep && !location.hash) || app.querySelector("[data-notfound]") ? "none" : "";
     renderSummary();
     segThumbs();
     tabIndicator();
@@ -8396,7 +8397,11 @@
     if (id === "fundCo") { fundFilter.co = e.target.value; renderFundTable(); }
     if (id === "fundType") { fundFilter.type = e.target.value; renderFundTable(); }
     if (id === "rateCat") { rateState.cat = e.target.value; renderIssuerTable(); }
-    if (id === "quarter") selectQuarter(e.target.value);
+    if (id === "quarter") {
+      // De färdigbyggda sidorna (ordlistan, sektorerna, rapportlistan) gäller senaste kvartalet: ett annat kvartal öppnar dess rapport
+      if (pageKeep && !location.hash) location.href = (document.documentElement.lang === "en" ? "/en/report/" : "/rapport/") + reportSlug(e.target.value) + "/";
+      else selectQuarter(e.target.value);
+    }
     if (e.target.hasAttribute && e.target.hasAttribute("data-pf-id")) {
       var pid = e.target.getAttribute("data-pf-id"), val = parseFloat(String(e.target.value).replace(",", "."));
       var p = loadPortfolio();
