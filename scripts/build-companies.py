@@ -65,6 +65,7 @@ KPI_VERSION = 1     # branschens nyckeltal (läses om utan att resten läses om)
 KPI_GROUP_VERSION = {"tele": 2}  # en bransch vars nyckeltal läses om (nya mått), utan att alla andra läses om
 UA = "Fondinsyn/1.0 (https://www.fondinsyn.se)"
 TODAY = dt.date.today()
+WEEK_STEPS = (14, 30, 60)  # dagar: så långt bak och fram som rapporterna på startsidan får sträcka sig
 
 
 # ---------- Hämtning ----------
@@ -3890,9 +3891,9 @@ def main():
             w = week.setdefault(m["slug"], {"isins": []})
             w["isins"].append(isin)
             q = doc.get("q")
-            if q and q.get("date") and 0 <= (TODAY - dt.date.fromisoformat(q["date"])).days <= 10:
+            if q and q.get("date") and 0 <= (TODAY - dt.date.fromisoformat(q["date"])).days <= WEEK_STEPS[-1]:
                 w["q"] = [q["date"], q.get("p"), q.get("cur")] + [q.get(k) for k in ("rev", "ebit", "net")] + [1 if q.get("noNumbers") else 0, q.get("react")]
-            if cal.get("next") and 0 <= (dt.date.fromisoformat(cal["next"][0]) - TODAY).days <= 14:
+            if cal.get("next") and 0 <= (dt.date.fromisoformat(cal["next"][0]) - TODAY).days <= WEEK_STEPS[-1]:
                 w["next"] = cal["next"]
         if m["lei"] and len(classes.get(m["lei"], [])) > 1:
             doc["classes"] = sorted(classes[m["lei"]])
@@ -3941,12 +3942,20 @@ def main():
     # Vilka aktier som har en fil, så att sajten inte frågar efter filer som inte finns
     have = sorted(n[:-5] for n in os.listdir(out_dir) if n.endswith(".json") and not n.startswith("_"))
     json.dump({"built": TODAY.isoformat(), "isins": have}, open(os.path.join(out_dir, "_index.json"), "w", encoding="utf-8"), separators=(",", ":"))
-    # Rapportveckan: rapporter de senaste tio dagarna och de kommande två veckorna, för bolag som fonderna äger
+    # Rapporterna på startsidan: de senaste två veckorna och de kommande två, för bolag som fonderna äger. Mellan
+    # rapportperioderna tas fler veckor med, tills minst tolv bolag finns i varje lista.
     # recent: [aktier, datum, period, valuta, omsättning, rörelseresultat, resultat, utan siffror, kursreaktion]
     # next: [aktier, datum, rapport]
     if not args.only:
-        recent = sorted(([w["isins"]] + w["q"] for w in week.values() if w.get("q")), key=lambda x: x[1], reverse=True)
-        upcoming = sorted(([w["isins"]] + w["next"] for w in week.values() if w.get("next")), key=lambda x: x[1])
+        def near(rows):
+            days = lambda x: abs((dt.date.fromisoformat(x[1]) - TODAY).days)
+            for step in WEEK_STEPS:
+                out = [x for x in rows if days(x) <= step]
+                if len(out) >= 12:
+                    break
+            return sorted(out, key=days)
+        recent = near([[w["isins"]] + w["q"] for w in week.values() if w.get("q")])
+        upcoming = near([[w["isins"]] + w["next"] for w in week.values() if w.get("next")])
         json.dump({"built": TODAY.isoformat(), "recent": recent, "next": upcoming},
                   open(os.path.join(out_dir, "_week.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     save_state()
