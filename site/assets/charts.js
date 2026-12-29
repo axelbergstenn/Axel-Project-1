@@ -333,7 +333,6 @@
     if (opts.ref) {
       var ry = Math.round(y(opts.ref.v)) + 0.5;
       el("line", { x1: m.l, x2: ctx.w - m.r, y1: ry, y2: ry, "class": "c-ref" }, ctx.svg);
-      if (opts.ref.label) text(ctx.svg, ctx.w - m.r - 6, ry + 15, opts.ref.label, "c-note", "end");
     }
 
     // Linjerna, med en 2px ring i bakgrundsfärgen runt slutpunkten
@@ -346,18 +345,40 @@
       if (lp) ends.push({ s: s, p: lp, x: x(lp.t), y0: y(lp.v), y: y(lp.v) });
     });
     // Värdet vid linjens slut. Krockar etiketterna flyttas de isär och får en ledlinje till sin linje.
+    // Slutar alla linjer på samma värde räcker det att skriva det en gång.
     if (!narrow) {
-      ends.sort(function (a, b) { return a.y - b.y; });
-      for (var k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 15) ends[k].y = ends[k - 1].y + 15;
-      var over = ends.length ? ends[ends.length - 1].y - (ctx.h - m.b) : 0;
-      if (over > 0) ends.forEach(function (e) { e.y -= over; });
-      ends.forEach(function (e) {
+      var endText = function (e) { return (opts.format ? opts.format(e.p.v) : fmtTick(e.p.v)) + unit; };
+      var labels = ends.every(function (e) { return endText(e) === endText(ends[0]); }) ? ends.slice(0, 1) : ends;
+      labels.sort(function (a, b) { return a.y - b.y; });
+      for (var k = 1; k < labels.length; k++) if (labels[k].y - labels[k - 1].y < 15) labels[k].y = labels[k - 1].y + 15;
+      var over = labels.length ? labels[labels.length - 1].y - (ctx.h - m.b) : 0;
+      if (over > 0) labels.forEach(function (e) { e.y -= over; });
+      labels.forEach(function (e) {
         var lx = ctx.w - m.r + 10;
         if (Math.abs(e.y - e.y0) > 2) el("path", { d: "M" + (e.x + 5) + "," + e.y0 + "L" + (lx - 3) + "," + e.y, "class": "c-leader" }, ctx.svg);
-        text(ctx.svg, lx, e.y + 4, (opts.format ? opts.format(e.p.v) : fmtTick(e.p.v)) + unit, "c-label");
+        text(ctx.svg, lx, e.y + 4, endText(e), "c-label");
       });
     }
     ends.forEach(function (e) { el("circle", { cx: e.x, cy: e.y0, r: 4, "class": "c-end " + e.s.cls }, ctx.svg); });
+    // Referenslinjens etikett läggs där linjerna är längst bort från den, ovanför eller under
+    if (opts.ref && opts.ref.label) {
+      var half = opts.ref.label.length * 3.2, best = null;
+      for (var cxr = m.l + half + 6; cxr <= ctx.w - m.r - half - 4; cxr += Math.max(12, iw / 24)) {
+        [-1, 1].forEach(function (side) {
+          var room = Infinity;
+          series.forEach(function (s) {
+            s.points.forEach(function (p, i) {
+              var px = x(p.t), nx = i + 1 < s.points.length ? x(s.points[i + 1].t) : px;
+              if (nx < cxr - half - 4 || px > cxr + half + 4) return;
+              room = Math.min(room, Math.abs(y(p.v) - (ry + side * 10)), i + 1 < s.points.length ? Math.abs(y(s.points[i + 1].v) - (ry + side * 10)) : Infinity);
+              if ((y(p.v) - (ry + side * 10)) * (nx > px ? y(s.points[i + 1].v) - (ry + side * 10) : 1) < 0) room = 0;
+            });
+          });
+          if (!best || room > best.room + 1) best = { x: cxr, side: side, room: room };
+        });
+      }
+      if (best) text(ctx.svg, best.x, ry + (best.side < 0 ? -6 : 15), opts.ref.label, "c-note", "middle");
+    }
 
     var cross = el("line", { y1: m.t, y2: ctx.h - m.b, "class": "c-cross", visibility: "hidden" }, ctx.svg);
     var dots = series.map(function (s) { return el("circle", { r: 4, "class": "c-end " + s.cls, visibility: "hidden" }, ctx.svg); });

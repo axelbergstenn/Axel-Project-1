@@ -93,7 +93,7 @@
     var a = Math.abs(v);
     // Små belopp med en decimal, och under 0,05 mkr som "under 0,1 mkr" i stället för "0 mkr"
     if (a > 0 && a < 5e4) return "<" + nf1.format(0.1) + " mkr";
-    var s = a >= 1e9 ? nf1.format(v / 1e9) + " mdkr" : (a >= 1e8 ? nf0 : nf1).format(v / 1e6) + " mkr";
+    var s = a >= 1e9 ? (a >= 1e12 ? nf0 : nf1).format(v / 1e9) + " mdkr" : (a >= 1e8 ? nf0 : nf1).format(v / 1e6) + " mkr";
     return withSign ? signed(s, v) : fixMinus(s);
   }
   function msek(m, withSign) { return m == null ? "–" : mkr(m * 1e6, withSign); }
@@ -118,17 +118,53 @@
     if (!code) return "";
     try { return regionNames ? regionNames.of(code) : code; } catch (e) { return code; }
   }
-  // "VOLVO AB SER. B" blir "Volvo AB SER. B" och "ACRINOVA AB-B" blir "Acrinova AB-B". Korta ord (AB, ASA, SDB) behålls.
+  // "VOLVO AB SER. B" blir "Volvo AB SER. B" och "ACRINOVA AB-B" blir "Acrinova AB-B". Korta ord (AB, ASA, SDB) behålls,
+  // utom vanliga ord ("ELI LILLY", "DELTA AIR LINES"). Längre förkortningar behåller versalerna ("SSAB", "ASML").
+  // Samma listor finns i Pretty i scripts/build-pages.ps1.
+  var NAME_WORDS = /^(INC|LTD|CORP|OYJ|BHD|TBK|AIR|OIL|ELI|OLD|OAK|LAS|SUN|NEW|NET|BIO|BOX|CAP|GAS|BUY|YUM|RIO|YES|WAN|HAI|HUA|NAN|YA|ALL|DEV|VAR|HO|HOL|PRO|FIT|TAU|ORE|COS|GO|ONE|KIA|DOW|JAP|REF|RES|INV|IND|AYA|KOC|ARM|PHA|CO)$/;
+  var NAME_CAPS = /^(SSAB|ASML|BASF|NCAB|CTEK|RVRC|AFRY|KGHM|PCCW|BPER|MSCI|IMCD|KDDI|NMDC|NHPC|RELX|CDON|ITAB|NYAB|AGCO|NAXS|SATS|IDFC|SPIE|CMOC|IBTC|AMMB|SMTC|WFSF|NVDR|PJSC|SGPS|GMBH|OSSDSIGN|MBRS)\b/;
+  var NAME_FIX = { "KGAA": "KGaA", "SPA": "SpA", "OF": "of", "AND": "and", "THE": "the", "FOR": "for", "DE": "de", "DO": "do", "COM": "com", "JPMORGAN": "JPMorgan", "STMICROELECTRONICS": "STMicroelectronics", "OSSDSIGN": "OssDsign",
+    "BIMOBJECT": "BIMobject", "CELLAVISION": "CellaVision", "RAYSEARCH": "RaySearch", "ADDTECH": "Addtech", "SINTERCAST": "SinterCast" };
+  // Svenska namn som källan skriver utan å, ä och ö
+  var NAME_SV = [[/samhallsbyggnads/i, "Samhällsbyggnads"], [/lundbergforetagen/i, "Lundbergföretagen"], [/fastighetsforetagen/i, "Fastighetsföretagen"], [/\bforvaltning\b/i, "Förvaltning"],
+    [/\bwastbygg\b/i, "Wästbygg"], [/\bstendorren\b/i, "Stendörren"], [/\boresund\b/i, "Öresund"], [/\bnilorngruppen\b/i, "Nilörngruppen"],
+    [/^know it\b/i, "Knowit"], [/^skandinaviska enskilda ban-c$/i, "SEB C"], [/^asmdee b - asmodee$/i, "Asmodee Group B"],
+    [/^h ?& ?m hennes & mauritz/i, "Hennes & Mauritz"], [/\bi grastorp\b/i, "i Grästorp"]];
   function prettyName(name) {
     if (!name) return "";
     if (name === name.toUpperCase()) {
-      name = name.split(/(\s+|-)/).map(function (w) {
-        return w.length > 3 && /^[A-ZÅÄÖÉÜ]/.test(w) ? w.charAt(0) + w.slice(1).toLowerCase() : w;
+      name = name.split(/(\s+|-|\/)/).map(function (w, i) {
+        if (NAME_FIX[w] && (i > 0 || w.length > 3)) return NAME_FIX[w];
+        if (NAME_CAPS.test(w)) return w;
+        return (w.length > 3 || NAME_WORDS.test(w)) && /^[A-ZÅÄÖÉÜ]/.test(w) ? w.charAt(0) + w.slice(1).toLowerCase() : w;
       }).join("");
     }
     // Tekniska tillägg från depåsystemen ("Ord Shs", "/new") tas bort
-    name = name.replace(/\s*\/(new|the)\s*$/i, "").replace(/\s+(ord(inary)?\.?\s+sh(ar)?e?s?|ord\.?|reg(istered)?\.?\s+shs?)\s*$/i, "");
-    return name.replace(/\b(INC|LTD|CORP)\b/g, function (w) { return w.charAt(0) + w.slice(1).toLowerCase(); });
+    name = name.replace(/\s*\/(new|the|de|pk|cayman( isl)?)\s*$/i, "").replace(/\s+(ord(inary)?\.?\s+sh(ar)?e?s?|ord\.?|reg(istered)?\.?\s+shs?|shs)\s*$/i, "").replace(/\s+-\s*$/, "").replace(/\s{2,}/g, " ")
+      .replace(/[\s-]+cl(?:ass)?[\s.]+([a-d])$/i, function (w, c) { return " " + c.toUpperCase(); }).replace(/\s+-([A-D])$/, " $1").replace(/\s+rg$/i, "").replace(/\s+Aktiebolag$/i, " AB");
+    NAME_SV.forEach(function (x) { name = name.replace(x[0], x[1]); });
+    return name.replace(/\b(INC|LTD|CORP|OYJ)\b/g, function (w) { return w.charAt(0) + w.slice(1).toLowerCase(); });
+  }
+  // Bolag och förvaltare ur registren: "MILLENNIUM INTERNATIONAL MANAGEMENT LP" blir "Millennium International Management LP",
+  // och "Atlas Copco Aktiebolag (publ)" blir "Atlas Copco AB"
+  var ORG_WORDS = { ET: "et", DU: "du", DEPOT: "Dépôt", LLC: "LLC", LLP: "LLP", LP: "LP", FMR: "FMR", BNP: "BNP", DNB: "DNB", GCQ: "GCQ", EQT: "EQT", AAK: "AAK", RYK: "RYK", SGIIC: "SGIIC", SICAV: "SICAV", RAIF: "RAIF",
+    EQMC: "EQMC", FHMLSP: "FHMLSP", XACT: "XACT", UCITS: "UCITS", LIMITED: "Limited", WORLDQUANT: "WorldQuant", LOE: "Loe", PTY: "Pty" };
+  function orgName(name) {
+    name = String(name || "").replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim();
+    if (name === name.toUpperCase() && /[A-ZÅÄÖ]{4}/.test(name)) {
+      name = name.split(/(\s+|-|\/|\(|\)|,)/).map(function (w) {
+        return ORG_WORDS[w] || (/^([A-ZÅÄÖ]\.)+[A-Z]?$/.test(w) || !/[A-ZÅÄÖ]/.test(w) ? w : prettyName(w));
+      }).join("");
+    }
+    NAME_SV.forEach(function (x) { name = name.replace(x[0], x[1]); });
+    return name.replace(/\s*\(?\bpubl\b\.?\)?/ig, "").replace(/^Aktiebolaget\s+/i, "AB ").replace(/\s+Aktiebolag$/i, " AB").trim();
+  }
+  // Talet och enheten, kvartalet och året samt dagen och månaden bryts aldrig isär över två rader (bara i texten, inte i attribut)
+  function keepUnits(html) {
+    return html.replace(/>[^<]+/g, function (t) {
+      return t.replace(/(\d) (%|kr|mkr|mdkr|mdr|mn|p\.e\.|procent|år|dagar|januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december)(?![a-zåäö])/g, "$1\u00a0$2")
+        .replace(/\b(Q[1-4]) (20\d\d)/g, "$1\u00a0$2");
+    });
   }
   function store(key, value) {
     try {
@@ -414,13 +450,15 @@
     var moreBtn = opts.expand && opts.limit && total > opts.limit
       ? '<button type="button" class="more-rows" data-show-all="' + esc(key) + '">' + (showAll ? "Visa färre" : "Visa alla " + int(total)) + "</button>" : "";
     var head = cols.map(function (c) {
+      var label = c.label.replace(/ (\((?:mkr|mdkr|tkr|%|(?:mdr|mn|tusen) (?:dollar|euro))\))$/, ' <span class="th-u">$1</span>');
       var thCls = [c.align === "l" ? "l" : "", c.hideSm ? "hide-sm" : ""].join(" ").trim();
       var al = thCls ? ' class="' + thCls + '"' : "";
-      if (!c.value || opts.static) return "<th" + al + ' scope="col">' + c.label + "</th>";
+      if (!c.value || opts.static) return "<th" + al + ' scope="col">' + label + "</th>";
       var active = sort && sort.col === c.key;
       var aria = active ? ' aria-sort="' + (sort.dir > 0 ? "ascending" : "descending") + '"' : "";
       var arrow = active ? '<span aria-hidden="true">&nbsp;' + (sort.dir > 0 ? "▲" : "▼") + "</span>" : "";
-      return "<th" + al + aria + ' scope="col"><button type="button" data-sort="' + key + ":" + c.key + '">' + c.label + arrow + "</button></th>";
+      label = /<\/span>$/.test(label) ? label.slice(0, -7) + arrow + "</span>" : label + arrow;
+      return "<th" + al + aria + ' scope="col"><button type="button" data-sort="' + key + ":" + c.key + '">' + label + "</button></th>";
     }).join("");
     // Kolumnen som tabellen är sorterad efter tonas svagt (inte namnkolumnen)
     var sortedKey = sort && !opts.static && cols.some(function (c) { return c.key === sort.col && c.value && c.cls !== "name"; }) ? sort.col : null;
@@ -455,7 +493,7 @@
     var t = state.tables[key];
     if (!t) return;
     var q = function (s) { return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-    var lines = [t.cols.map(function (c) { return q(cellText(c.label)); }).join(";")];
+    var lines = [t.cols.map(function (c) { return q(cellText(c.csvLabel || c.label)); }).join(";")];
     // En kolumn kan ange ett exakt värde för filen (csv), annars används texten i cellen
     t.rows.forEach(function (r, n) { lines.push(t.cols.map(function (c) { var v = c.csv ? c.csv(r) : null; return q(v != null ? String(v) : cellText(c.cell(r, n))); }).join(";")); });
     var blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
@@ -525,8 +563,15 @@
     return '<div class="loading" role="status"><span class="visually-hidden">' + (text || "Laddar…") + '</span>' +
       '<div class="sk sk-line w40"></div><div class="sk sk-line w90"></div><div class="sk sk-line w70"></div><div class="sk sk-block"></div></div>';
   }
-  function errorBlock() { return '<div class="notice">Datan kunde inte laddas. Ladda om sidan för att försöka igen.</div>'; }
-  function notFound(msg) { return '<div class="notice">' + esc(msg) + ' <a href="#/">Till översikten</a></div>'; }
+  function errorBlock() {
+    return '<div class="notice" role="alert">Datan kunde inte laddas. Kontrollera uppkopplingen och försök igen. <button type="button" class="link-btn" data-reload>Ladda om sidan</button></div>';
+  }
+  // En aktie, fond eller förvaltare som inte finns: rubrik, förklaring och vägar vidare
+  function notFound(title, lead, href, linkText) {
+    document.title = title + " – Fondinsyn";
+    return '<div class="page-head" data-notfound><h1>' + esc(title) + '</h1><p class="meta lead">' + esc(lead) + "</p>" +
+      '<div class="actions-row nf-actions"><button type="button" class="btn btn-primary" data-open-search>Sök</button><a class="btn" href="' + (href || "#/") + '">' + (linkText || "Till översikten") + "</a></div></div>";
+  }
 
   // Diagram ritas efter att sidan satts in, och ritas om när fönstrets bredd ändras
   function chart(draw) {
@@ -539,6 +584,32 @@
       var node = $(c.id);
       if (node) c.draw(node);
     });
+    fitTables();
+    alignPairs();
+  }
+  // Surfplatta: kolumnerna som döljs på smala skärmar visas när hela tabellen får plats utan dem i en rad under namnet
+  function fitTables() {
+    var wraps = Array.prototype.filter.call(app.querySelectorAll(".table-wrap"), function (t) { return t.querySelector("th.hide-sm"); });
+    wraps.forEach(function (t) { t.classList.remove("fits"); });
+    wraps = wraps.filter(function (t) { return t.clientWidth >= 600 && t.clientWidth <= 940; });
+    wraps.forEach(function (t) { t.classList.add("fits"); });
+    wraps.filter(function (t) { return t.scrollWidth > t.clientWidth + 1; }).forEach(function (t) { t.classList.remove("fits"); });
+  }
+  // Två avsnitt bredvid varandra: tabellerna börjar på samma höjd även när bara det ena har en beskrivning
+  function alignPairs() {
+    var pairs = [];
+    app.querySelectorAll(".grid-2").forEach(function (g) {
+      var b = Array.prototype.filter.call(g.children, function (x) { return x.classList.contains("block"); });
+      if (b.length !== 2) return;
+      var t = b.map(function (x) { return Array.prototype.filter.call(x.children, function (c) { return !c.matches(".block-head, .desc"); })[0]; });
+      if (t[0] && t[1]) { t[0].style.marginTop = t[1].style.marginTop = ""; pairs.push([b, t]); }
+    });
+    pairs.map(function (p) {
+      var y = p[0].map(function (x) { return x.getBoundingClientRect().top; });
+      if (Math.abs(y[0] - y[1]) > 1) return null; // under varandra på smala skärmar
+      var d = p[1][0].getBoundingClientRect().top - p[1][1].getBoundingClientRect().top;
+      return Math.abs(d) < 1 ? null : [p[1][d > 0 ? 1 : 0], Math.abs(d)];
+    }).forEach(function (x) { if (x) x[0].style.marginTop = x[1] + "px"; });
   }
 
   function marketWord() { return state.market === "se" ? "svenska" : "globala"; }
@@ -868,6 +939,11 @@
   function newLi(on) { return on ? '<li class="is-new' + (Date.now() - BOOT < 12000 ? " flash" : "") + '">' : "<li>"; }
 
   // "2026-10-15 06:12" blir "15 okt 06:12"
+  // Datum i tabeller: "23 dec", och "23 dec 2025" när det är äldre än tio månader
+  function dayText(iso) {
+    var m = /^\d{4}-\d\d-\d\d/.exec(iso || "");
+    return m ? shortStamp(m[0]) + (Date.now() - new Date(m[0]).getTime() > 300 * 864e5 ? " " + m[0].slice(0, 4) : "") : "–";
+  }
   function shortStamp(s) {
     var m = /^(\d{4})-(\d\d)-(\d\d)(?: (\d\d:\d\d))?/.exec(s || "");
     return m ? parseInt(m[3], 10) + " " + MONTHS[parseInt(m[2], 10) - 1].slice(0, 3) + (m[4] ? " " + m[4] : "") : String(s || "");
@@ -978,8 +1054,8 @@
     return '<section class="block section-gap rw"><div class="block-head"><h2>Rapporter</h2><a class="note" href="#/bolagsrapporter">Alla rapporter och kalendern</a></div>' +
       '<p class="desc">Kvartalsrapporter från de bolag som fonderna äger mest av, med siffrorna ur bolagens egna rapporter. Förändringen jämförs med samma kvartal året innan.</p>' +
       '<div class="rw-grid">' +
-      '<div><h3 class="rw-h">Senaste tio dagarna</h3>' + (recentHtml ? '<ul class="mod-list">' + recentHtml + "</ul>" : '<p class="desc">Inga rapporter de senaste tio dagarna.</p>') + "</div>" +
-      '<div><h3 class="rw-h">Kommande två veckor</h3>' + (nextHtml ? '<ul class="mod-list">' + nextHtml + "</ul>" : '<p class="desc">Inga av de större bolagen rapporterar de kommande två veckorna. <a href="#/bolagsrapporter">Se hela rapportkalendern</a></p>') + "</div>" +
+      '<div><h3 class="rw-h">Senaste rapporterna</h3>' + (recentHtml ? '<ul class="mod-list">' + recentHtml + "</ul>" : '<p class="desc">Inga rapporter den senaste tiden.</p>') + "</div>" +
+      '<div><h3 class="rw-h">Kommande rapporter</h3>' + (nextHtml ? '<ul class="mod-list">' + nextHtml + "</ul>" : '<p class="desc">Inga rapporter är planerade de närmaste veckorna. <a href="#/bolagsrapporter">Se hela rapportkalendern</a></p>') + "</div>" +
       "</div></section>";
   }
 
@@ -997,6 +1073,8 @@
   function mfnHref(u) { return /^\/[^\/\\]/.test(u || "") ? "https://mfn.se" + u : "#"; }
   function newsTag(k) { return k && NEWS_TAG[k] ? '<span class="news-tag nt-' + k + '">' + NEWS_TAG[k] + "</span>" : ""; }
   // Belopp i bolagets valuta: kronor som "52,6 mkr", euro som "4,1 MEUR"
+  // Samma belopp i en kolumn med mkr i rubriken: bara andra valutor skrivs ut
+  function amountCell(v, cur) { return cur === "EUR" ? curAmount(v, cur) : mkr(v); }
   function curAmount(v, cur) { return cur === "EUR" ? nf1.format(v / 1e6) + " MEUR" : bigSek(v); }
 
   function needStockNews(isin) {
@@ -1008,6 +1086,28 @@
     });
   }
 
+  // Rubriker i bara versaler skrivs om till vanlig text, men bara när varje ord är känt (vanliga ord ur pressmeddelanden
+  // och bolagets eget namn). Okända ord kan vara personnamn, och då behålls bolagets egen skrivning.
+  var HEAD_WORDS = {};
+  ("delårsrapport kvartalsrapport bokslutskommuniké årsredovisning halvårsrapport niomånadersrapport försäljningsrapport preliminär kommuniké kallelse inbjudan till från i på för av om och den det de en ett vid med under " +
+    "extra årsstämma bolagsstämma stämma tredje andra första fjärde kvartalet januari februari mars april maj juni juli augusti september oktober november december " +
+    "beslutar avseende återköp egna aktier genomför förvärvar förvärv avyttrar tecknar avtal order erhåller får ny nytt nya vd styrelse valberedning utsedd offentliggör publicerar rapport resultat stark tillväxt " +
+    "riktad nyemission företrädesemission utfall antal röster ändring förändring ledningen presentation telefonkonferens nordisk tillverkare industriella").split(" ").forEach(function (w) { HEAD_WORDS[w] = 1; });
+  function headline(t, isin) {
+    t = String(t || "");
+    if (t !== t.toUpperCase() || !/[A-ZÅÄÖ]{6}/.test(t)) return t;
+    var s = shortStock(isin), names = {}, ok = true;
+    String(s ? s.name : "").split(/\s+/).forEach(function (w) { if (w) names[w.toUpperCase()] = w; });
+    var out = t.split(/([\s,.:;()–-]+)/).map(function (w) {
+      if (!/[A-ZÅÄÖÉ]/.test(w) || /^(Q[1-4]|AB|VD|USA|EU|\d.*)$/.test(w)) return w === "VD" ? "vd" : w;
+      if (names[w]) return names[w];
+      if (HEAD_WORDS[w.toLowerCase()]) return w.toLowerCase();
+      if (w === "PUBL") return "publ";
+      ok = false;
+      return w;
+    }).join("");
+    return ok ? capFirst(out) : t;
+  }
   function stockNewsSection(isin) {
     if (!needStockNews(isin)) return "";
     var d = state.news[isin];
@@ -1025,7 +1125,7 @@
     });
     var row = function (r) {
       return '<li><span class="nw-date">' + esc(shortStamp(r[0])) + "</span>" + newsTag(r[4]) +
-        '<a class="nw-title" href="' + safeUrl(mfnHref(r[3])) + '" target="_blank" rel="noopener">' + esc(r[2]) + "</a></li>";
+        '<a class="nw-title" href="' + safeUrl(mfnHref(r[3])) + '" target="_blank" rel="noopener">' + esc(headline(r[2], isin)) + "</a></li>";
     };
     // Veckorapporterna om återköp sammanfattas i raden ovan och visas inte i listan
     var items = d.items.filter(function (r) { return !(r[4] === "aterkop" && r[5]); });
@@ -1065,7 +1165,7 @@
         var nw = isNewSince(r[0] + " " + (r[1] || "00:00"));
         return newLi(nw) + '<span class="nw-date">' + esc(r[0] === localStamp(new Date()).slice(0, 10) ? r[1] : shortStamp(r[0])) + "</span>" +
           '<span class="nw-co"><a href="' + stockHref(r.s) + '">' + esc(shortCo(r.s.name)) + "</a>" + newsTag(r[5]) + newTag(nw) + "</span>" +
-          '<a class="nw-title" href="' + safeUrl(mfnHref(r[4])) + '" target="_blank" rel="noopener">' + esc(r[3]) + "</a></li>";
+          '<a class="nw-title" href="' + safeUrl(mfnHref(r[4])) + '" target="_blank" rel="noopener">' + esc(headline(r[3], r.s.isin)) + "</a></li>";
       }).join("") + "</ul></section>";
   }
 
@@ -1086,17 +1186,18 @@
     var active = rows.filter(function (r) { return r.n30 > 0; });
     var tot30 = active.reduce(function (a, r) { return a + (r.cur === "SEK" ? r.v30 : 0); }, 0);
     var nameOf = function (r) {
-      var sub = "senast " + shortStamp(r.last) + (r.n30 ? " · " + int(r.n30) + " aktier på 30 dagar" : "");
+      var sub = "senast " + shortStamp(r.last) + (r.n30 ? " · " + (r.n30 >= 1e6 ? nf1.format(r.n30 / 1e6) + " mn" : int(r.n30)) + " aktier" : "");
       return r.s ? nameCell(stockHref(r.s), r.name, sub) : '<span class="nm-plain">' + esc(r.name) + '</span><span class="sub show-sm">' + sub + "</span>";
     };
     var cols = [
       { key: "name", label: "Bolag", align: "l", cls: "name", cell: nameOf, value: function (r) { return r.name; } },
-      { key: "v30", label: "Senaste 30 dagarna", cell: function (r) { return r.v30 ? curAmount(r.v30, r.cur) : "–"; }, value: function (r) { return r.cur === "SEK" ? r.v30 : r.v30 * 11.5; } },
-      { key: "v90", label: "Senaste 90 dagarna", cell: function (r) { return curAmount(r.v90, r.cur); }, value: function (r) { return r.cur === "SEK" ? r.v90 : r.v90 * 11.5; } },
+      { key: "v30", label: "30\u00a0dagar (mkr)", cell: function (r) { return r.v30 ? amountCell(r.v30, r.cur) : "–"; }, value: function (r) { return r.cur === "SEK" ? r.v30 : r.v30 * 11.5; } },
+      { key: "v90", label: "90\u00a0dagar (mkr)", cell: function (r) { return amountCell(r.v90, r.cur); }, value: function (r) { return r.cur === "SEK" ? r.v90 : r.v90 * 11.5; } },
       { key: "p", label: "Snittpris 30 d", hideSm: true, cell: function (r) { return r.n30 ? nf2.format(r.v30 / r.n30) + (r.cur === "EUR" ? " €" : " kr") : "–"; } },
-      { key: "last", label: "Senaste köp", cls: "muted", hideSm: true, cell: function (r) { return esc(r.last); }, value: function (r) { return r.last; } }
+      { key: "last", label: "Senaste köp", cls: "muted", hideSm: true, cell: function (r) { return dayText(r.last); }, value: function (r) { return r.last; }, csv: function (r) { return r.last; } }
     ];
-    var starts = (d.starts || []).map(function (x) {
+    // Veckorapporter och återköp av obligationer är inga nya program
+    var starts = (d.starts || []).filter(function (x) { return !/under perioden|obligation|utfallet/i.test(x[2]); }).slice(0, 12).map(function (x) {
       var s = x[1].map(function (i) { return se.byIsin[i]; }).filter(Boolean)[0];
       return "<li>" + '<span class="nw-date">' + esc(shortStamp(x[0])) + "</span>" + (s ? '<span class="nw-co"><a href="' + stockHref(s) + '">' + esc(shortCo(s.name)) + "</a></span>" : "") +
         '<a class="nw-title" href="' + safeUrl(mfnHref(x[3])) + '" target="_blank" rel="noopener">' + esc(x[2]) + "</a></li>";
@@ -1116,7 +1217,7 @@
   function flagRows(d) {
     var cls2 = d.classes || {};
     return d.rows.map(function (r) {
-      return { id: r[0], pub: r[1], date: r[2], isin: r[3], issuer: r[4], holder: r[5], reason: r[6], thr: r[7], pct: r[8], dir: r[9], total: r[10],
+      return { id: r[0], pub: r[1], date: r[2], isin: r[3], issuer: orgName(r[4]), holder: orgName(r[5]), reason: r[6], thr: r[7], pct: r[8], dir: r[9], total: r[10],
         isins: [r[3]].concat(cls2[r[3]] || []) };
     });
   }
@@ -1169,7 +1270,7 @@
       { key: "ev", label: "Passerade", align: "l", cell: flagEvent, value: function (f) { return f.dir * 100 + f.thr; } },
       { key: "pct", label: "Andel efter", cell: flagShare, value: function (f) { return f.pct; } },
       { key: "reason", label: "Skäl", align: "l", hideSm: true, cls: "muted", cell: function (f) { return esc(f.reason || "–"); }, value: function (f) { return f.reason; } },
-      { key: "pub", label: "Publicerad", align: "l", hideSm: true, cell: function (f) { return '<a href="' + safeUrl(flagUrl(f)) + '" target="_blank" rel="noopener">' + esc(shortStamp(f.pub.slice(0, 10))) + " ↗</a>"; }, value: function (f) { return f.pub; } }
+      { key: "pub", label: "Publicerad", hideSm: true, cell: function (f) { return '<a href="' + safeUrl(flagUrl(f)) + '" target="_blank" rel="noopener">' + esc(shortStamp(f.pub.slice(0, 10))) + " ↗</a>"; }, value: function (f) { return f.pub; } }
     ];
     // Ägarna som flaggat flest gånger det senaste året
     var by = {};
@@ -1208,10 +1309,10 @@
     var rows = stockFlags(isin);
     if (!rows || !rows.length) return "";
     var cols = [
-      { key: "h", label: "Ägare", align: "l", cls: "name", cell: function (f) { return '<span class="nm-plain">' + esc(holderText(f.holder)) + '</span><span class="sub">' + esc(f.reason || "") + '<span class="show-sm-i"> · ' + esc(f.date) + "</span></span>"; } },
+      { key: "h", label: "Ägare", align: "l", cls: "name", cell: function (f) { return '<span class="nm-plain">' + esc(holderText(f.holder)) + '</span><span class="sub">' + esc(f.reason || "") + '<span class="show-sm-i"> · ' + dayText(f.date) + "</span></span>"; } },
       { key: "ev", label: "Passerade", align: "l", cell: flagEvent },
       { key: "p", label: "Andel efter", cell: flagShare },
-      { key: "d", label: "Datum", align: "l", hideSm: true, cell: function (f) { return '<a href="' + safeUrl(flagUrl(f)) + '" target="_blank" rel="noopener">' + esc(f.date) + " ↗</a>"; } }
+      { key: "d", label: "Datum", align: "l", hideSm: true, cell: function (f) { return '<a href="' + safeUrl(flagUrl(f)) + '" target="_blank" rel="noopener">' + dayText(f.date) + " ↗</a>"; }, csv: function (f) { return f.date; } }
     ];
     return '<section class="block section-gap"><div class="block-head"><h2>Stora ägare</h2><span class="note">' + int(rows.length) + (rows.length === 1 ? " flaggning" : " flaggningar") + " det senaste året</span></div>" +
       '<p class="desc">' + FLAG_INFO + "</p>" +
@@ -1377,7 +1478,7 @@
         } },
         { key: "owners", label: "Aktieägare", cell: function (r) { return int(r.owners); } },
         { key: "change", label: "Förändring", cell: function (r) { return r.change == null ? "–" : ownersChange(r.change); } },
-        { key: "flow", label: "Fonderna " + quarterLabel(rt.q), hideSm: true, cell: function (r) { return r.flow == null ? "–" : '<span class="' + cls(r.flow) + '">' + bigSek(r.flow, true) + "</span>"; } }
+        { key: "flow", label: "Fonderna " + quarterLabel(rt.q) + " (mkr)", hideSm: true, cell: function (r) { return r.flow == null ? "–" : '<span class="' + cls(r.flow) + '">' + mkr(r.flow, true) + "</span>"; } }
       ];
       html += '<section class="block section-gap"><div class="block-head"><h2>Folkaktierna</h2><span class="note">Flest aktieägare, ' + quarterLabel(rt.q) + "</span></div>" +
         '<p class="desc">De tio bolag som flest personer och företag äger aktier i, enligt Euroclears aktiebok, och vad fonderna gjorde samma kvartal.</p>' +
@@ -1394,7 +1495,7 @@
         var svCols = [
           { key: "name", label: "Bolag", align: "l", cls: "name", cell: function (x) { return x.s ? nameCell(stockHref(x.s), shortCo(x.name), x.flow != null && x.owners * x.flow < 0 ? '<b class="opp">Åt olika håll</b>' : "") : '<span class="nm-plain">' + esc(x.name) + "</span>"; } },
           { key: "owners", label: "Aktieägare", cell: function (x) { return ownersChange(x.owners); } },
-          { key: "flow", label: "Fondernas nettoköp", cell: function (x) { return x.flow == null ? "–" : '<span class="' + cls(x.flow) + '">' + bigSek(x.flow, true) + "</span>"; } }
+          { key: "flow", label: "Fondernas nettoköp (mkr)", cell: function (x) { return x.flow == null ? "–" : '<span class="' + cls(x.flow) + '">' + mkr(x.flow, true) + "</span>"; } }
         ];
         var pctR = ecLatest("pct");
         html += '<section class="block section-gap"><div class="block-head"><h2>Spararna mot fonderna</h2><span class="note">' + quarterLabel(ra.q) + "</span></div>" +
@@ -1459,6 +1560,27 @@
     var s = a >= 1e12 ? nf2.format(v / 1e12) + " biljoner dollar" : a >= 1e9 ? nf1.format(v / 1e9) + " mdr dollar" : a >= 1e6 ? nf1.format(v / 1e6) + " mn dollar" : a >= 1e3 ? nf0.format(v / 1e3) + " tusen dollar" : nf0.format(v) + " dollar";
     return withSign ? signed(s, v) : fixMinus(s);
   }
+  // Beloppskolumner: enheten väljs efter medianen av beloppen och står i rubriken, inte på varje rad.
+  // unit: "dollar", "euro" eller "kr". get ger beloppet i hela enheter, tone färgar efter tecknet.
+  var MONEY_UNITS = { dollar: ["mdr dollar", "mn dollar", "tusen dollar"], euro: ["mdr euro", "mn euro", "tusen euro"], kr: ["mdkr", "mkr", "tkr"] };
+  function moneyCol(label, unit, rows, get, o) {
+    o = o || {};
+    var v = rows.map(get).filter(function (x) { return x != null && isFinite(x) && x; }).map(Math.abs).sort(function (a, b) { return a - b; });
+    if (o.top) v = v.slice(-o.top); // listor som visar de största: enheten efter dem, inte efter alla
+    var mid = v.length ? v[Math.floor(v.length / 2)] : 0;
+    var i = mid >= 2e9 ? 0 : mid >= 5e5 ? 1 : 2, div = [1e9, 1e6, 1e3][i];
+    var text = function (x) {
+      var n = x / div, a = Math.abs(n), t = (a >= 100 || i === 2 ? nf0 : a < 0.1 && a > 0 ? nf2 : nf1).format(o.abs ? a : n);
+      return o.sign ? signed(t, n) : fixMinus(t);
+    };
+    return { key: o.key || "v", label: label + " (" + MONEY_UNITS[unit][i] + ")", hideSm: o.hideSm, 
+      cell: function (row) {
+        var x = get(row);
+        if (x == null || !isFinite(x)) return '<span class="muted">–</span>';
+        return o.tone ? '<span class="' + cls(x) + '">' + text(x) + "</span>" : text(x);
+      }, value: function (row) { var x = get(row); return x == null ? null : o.abs ? Math.abs(x) : x; },
+      csvLabel: label + " (" + unit + ")", csv: function (row) { var x = get(row); return x == null ? "" : Math.round(x); } };
+  }
   function isUs(isin) { return String(isin || "").slice(0, 2) === "US"; }
 
   function needUsInsider() {
@@ -1515,9 +1637,9 @@
     var cols = [
       { key: "p", label: "Person", align: "l", cls: "name", cell: function (r) { return '<span class="nm-plain">' + esc(r.who) + (r.n > 1 ? " m.fl." : "") + '</span><span class="sub">' + esc(r.role) + '<span class="show-sm-i"> · ' + esc(shortStamp(r.date)) + "</span></span>"; } },
       { key: "k", label: "Typ", align: "l", cell: usInsKind },
-      { key: "v", label: "Värde", cell: function (r) { return bigUsd(r.usd); }, value: function (r) { return r.usd; } },
+      moneyCol("Värde", "dollar", rows, function (r) { return r.usd; }),
       { key: "pr", label: "Kurs", hideSm: true, cls: "muted", cell: function (r) { return nf2.format(r.price) + " $"; } },
-      { key: "d", label: "Datum", cls: "muted", hideSm: true, cell: function (r) { return esc(r.date); } }
+      { key: "d", label: "Datum", cls: "muted", hideSm: true, cell: function (r) { return dayText(r.date); }, csv: function (r) { return r.date; } }
     ];
     return '<section class="block section-gap"><div class="block-head"><h2>Insynshandel</h2><span class="note">' +
       (rows.length ? "Senaste 90 dagarna: " + (b ? "köpt " + bigUsd(b) : "inga köp") + " · " + (s ? "sålt " + bigUsd(s) : "inga sälj") + (sp && sp >= 0.5 * s ? " (varav " + bigUsd(sp) + " enligt plan)" : "") : "Inga köp eller sälj på marknaden de senaste 90 dagarna") + "</span></div>" +
@@ -1546,7 +1668,7 @@
     var up = hs.filter(function (h) { return h.psh != null && h.sh > h.psh * 1.01; }).length, down = hs.filter(function (h) { return h.psh != null && h.sh < h.psh * 0.99; }).length;
     var cols = [
       { key: "m", label: "Förvaltare", align: "l", cls: "name", cell: function (h) { return '<a href="#/storforvaltare/' + h.m.id + '">' + esc(h.m.name) + '</a><span class="sub">' + esc(h.m.desc) + "</span>"; } },
-      { key: "v", label: "Värde", cell: function (h) { return h.sh ? bigUsd(h.val) : "–"; }, value: function (h) { return h.val; } },
+      moneyCol("Värde", "dollar", hs, function (h) { return h.sh ? h.val : null; }),
       { key: "s", label: "Aktier", hideSm: true, cls: "muted", cell: function (h) { return h.sh ? int(h.sh) : "–"; } },
       { key: "c", label: "Förändring", cell: function (h) { return f13Change(h.sh, h.psh); } },
       { key: "q", label: "Kvartal", hideSm: true, cls: "muted", cell: function (h) { return quarterLabel(f13Quarter(h.m.period)); } }
@@ -1615,22 +1737,22 @@
         table("usins-cluster", [
           { key: "n", label: "Bolag", align: "l", cls: "name", cell: function (x) { return usNameCell(x.isin, Object.keys(x.who).slice(0, 3).map(esc).join(", ") + (x.n > 3 ? " m.fl." : "")); }, value: function (x) { return usName(x.isin); } },
           { key: "c", label: "Köpare", cell: function (x) { return int(x.n); }, value: function (x) { return x.n; } },
-          { key: "v", label: "Köpt för", cell: function (x) { return '<span class="pos">' + bigUsd(x.usd) + "</span>"; }, value: function (x) { return x.usd; } },
+          moneyCol("Köpt för", "dollar", cl, function (x) { return x.usd; }, { tone: true }),
           { key: "d", label: "Senast", hideSm: true, cls: "muted", cell: function (x) { return esc(shortStamp(x.last)); }, value: function (x) { return x.last; } }
         ], cl, { limit: 10, expand: true }) + "</section>";
     }
-    var cols = function () {
+    var cols = function (rows) {
       return [
         { key: "n", label: "Bolag och person", align: "l", cls: "name", cell: function (r) { return usNameCell(r.isin, esc(r.who) + (r.n > 1 ? " m.fl." : "") + " · " + esc(r.role)); }, value: function (r) { return usName(r.isin); } },
         { key: "k", label: "Typ", align: "l", hideSm: true, cell: usInsKind },
-        { key: "v", label: "Värde", cell: function (r) { return bigUsd(r.usd); }, value: function (r) { return r.usd; } },
+        moneyCol("Värde", "dollar", rows, function (r) { return r.usd; }, { top: 15 }),
         { key: "d", label: "Datum", cls: "muted", cell: function (r) { return esc(shortStamp(r.date)); }, value: function (r) { return r.date; } }
       ];
     };
     var buys = I.list.filter(function (r) { return r.buy; }), sells = I.list.filter(function (r) { return !r.buy; });
     html += '<div class="grid-2 section-gap">' +
-      '<section class="block"><div class="block-head"><h2>Största köpen</h2><span class="note">90 dagar</span></div>' + table("usins-buys", cols(), buys, { sort: { col: "v", dir: -1 }, limit: 15, expand: true }) + "</section>" +
-      '<section class="block"><div class="block-head"><h2>Största försäljningarna</h2><span class="note">90 dagar</span></div>' + table("usins-sells", cols(), sells, { sort: { col: "v", dir: -1 }, limit: 15, expand: true }) + "</section></div>";
+      '<section class="block"><div class="block-head"><h2>Största köpen</h2><span class="note">90 dagar</span></div>' + table("usins-buys", cols(buys), buys, { sort: { col: "v", dir: -1 }, limit: 15, expand: true }) + "</section>" +
+      '<section class="block"><div class="block-head"><h2>Största försäljningarna</h2><span class="note">90 dagar</span></div>' + table("usins-sells", cols(sells), sells, { sort: { col: "v", dir: -1 }, limit: 15, expand: true }) + "</section></div>";
     html += '<p class="desc section-gap">' + US_INS_INFO + " Källa: SEC, anmälningar sedan " + esc(I.from) + (I.complete ? "" : ". Äldre anmälningar läses fortfarande in") + ". Uppdateras tre gånger om dagen.</p>";
     return html;
   }
@@ -1644,9 +1766,9 @@
     }
     var F = state.f13;
     var m = id ? F.managers.filter(function (x) { return x.id === id; })[0] : null;
-    if (id && !m) return notFound("Förvaltaren finns inte.");
+    if (id && !m) return notFound("Förvaltaren finns inte", "Adressen kan vara felstavad, eller så följer Fondinsyn inte den förvaltaren.", "#/storforvaltare", "Alla storförvaltare");
     var flowCol = function (q) {
-      return { key: "f", label: "Svenska fonder " + quarterLabel(q), hideSm: true, cell: function (r) { var f = sweFlow(r[0], q); return f == null ? '<span class="muted">–</span>' : '<span class="' + cls(f) + '">' + bigSek(f, true) + "</span>"; }, value: function (r) { return sweFlow(r[0], q); } };
+      return { key: "f", label: "Svenska fonder " + quarterLabel(q) + " (mkr)", hideSm: true, cell: function (r) { var f = sweFlow(r[0], q); return f == null ? '<span class="muted">–</span>' : '<span class="' + cls(f) + '">' + mkr(f, true) + "</span>"; }, value: function (r) { return sweFlow(r[0], q); } };
     };
     if (!m) {
       document.title = "Storförvaltarna – vad köper BlackRock, Berkshire och oljefonden? – Fondinsyn";
@@ -1663,7 +1785,7 @@
       var mc = function (label, sign) {
         return [
           { key: "n", label: "Aktie och förvaltare", align: "l", cls: "name", cell: function (o) { return usNameCell(o.r[0], esc(o.m.name) + " · " + f13Change(o.r[1], o.r[3])); }, value: function (o) { return usName(o.r[0]); } },
-          { key: "v", label: label, cell: function (o) { return '<span class="' + cls(o.r[4]) + '">' + bigUsd(Math.abs(o.r[4])) + "</span>"; }, value: function (o) { return sign * o.r[4]; } }
+          moneyCol(label, "dollar", all.filter(function (o) { return o.r[4] * sign > 0; }), function (o) { return o.r[4]; }, { tone: true, abs: true, top: 12 })
         ];
       };
       html += '<div class="grid-2 section-gap">' +
@@ -1679,7 +1801,7 @@
       fig("Antal sådana aktier", int(m.n)) + "</dl>";
     html2 += '<section class="block section-gap"><div class="block-head"><h2>Största innehaven</h2><span class="note">' + quarterLabel(q) + "</span></div>" + table("f13-top-" + m.id, [
       { key: "n", label: "Aktie", align: "l", cls: "name", cell: function (r) { return usNameCell(r[0]); }, value: function (r) { return usName(r[0]); } },
-      { key: "v", label: "Värde", cell: function (r) { return bigUsd(r[2]); }, value: function (r) { return r[2]; } },
+      moneyCol("Värde", "dollar", m.top, function (r) { return r[2]; }, { top: 15 }),
       { key: "w", label: "Andel", hideSm: true, cell: function (r) { return nf1.format(r[2] / m.total * 100) + " %"; }, value: function (r) { return r[2]; } },
       { key: "c", label: "Förändring", cell: function (r) { return f13Change(r[1], r[3]); } },
       flowCol(q)
@@ -1687,7 +1809,7 @@
     var chgCols = function (label) {
       return [
         { key: "n", label: "Aktie", align: "l", cls: "name", cell: function (r) { return usNameCell(r[0], f13Change(r[1], r[3])); }, value: function (r) { return usName(r[0]); } },
-        { key: "v", label: label, cell: function (r) { return '<span class="' + cls(r[4]) + '">' + bigUsd(Math.abs(r[4])) + "</span>"; }, value: function (r) { return Math.abs(r[4]); } },
+        moneyCol(label, "dollar", m.buys.concat(m.sells), function (r) { return r[4]; }, { tone: true, abs: true, top: 20 }),
         flowCol(q)
       ];
     };
@@ -1732,10 +1854,10 @@
       html += '<section class="block section-gap"><div class="block-head"><h2>Statens auktioner</h2><span class="note">Riksgälden</span></div>' +
         '<p class="desc">Riksgälden säljer statspapper till bankerna på auktion. Teckningskvoten är hur mycket som budades i förhållande till vad som såldes: ju högre, desto större efterfrågan. Realobligationernas ränta är real, alltså utöver inflationen.</p>' +
         table("rg-auctions", [
-          { key: "d", label: "Datum", align: "l", cls: "muted", cell: function (a) { return esc(a.date); }, value: function (a) { return a.date; } },
+          { key: "d", label: "Datum", align: "l", cls: "muted", cell: function (a) { return dayText(a.date); }, value: function (a) { return a.date; }, csv: function (a) { return a.date; } },
           { key: "k", label: "Papper", align: "l", cls: "name", cell: function (a) { return '<span class="nm-plain">' + RG_KIND[a.kind] + (a.loan ? " " + esc(a.loan) : "") + '</span><span class="sub">Förfaller ' + esc(a.maturity || "–") + "</span>"; }, value: function (a) { return a.maturity; } },
-          { key: "v", label: "Sålt", cell: function (a) { return a.volume >= 1000 ? nf1.format(a.volume / 1000) + " mdkr" : nf0.format(a.volume) + " mkr"; }, value: function (a) { return a.volume; } },
-          { key: "c", label: "Teckningskvot", cell: function (a) { return a.cover != null ? nf2.format(a.cover) : "–"; }, value: function (a) { return a.cover; } },
+          { key: "v", label: "Sålt (mdkr)", cell: function (a) { return nf1.format(a.volume / 1000); }, value: function (a) { return a.volume; } },
+          { key: "c", label: "Tecknings&shy;kvot", csvLabel: "Teckningskvot", cell: function (a) { return a.cover != null ? nf2.format(a.cover) : "–"; }, value: function (a) { return a.cover; } },
           { key: "r", label: "Ränta", cell: function (a) { return nf3.format(a.rate) + " %"; }, value: function (a) { return a.rate; } }
         ], g.auctions, { static: true, limit: 8, expand: true }) + "</section>";
     }
@@ -1804,7 +1926,7 @@
       { key: "f", label: "Typ", align: "l", cell: function (r) { return usOwnForm(r.form); }, value: function (r) { return r.form; } },
       { key: "p", label: "Andel", cell: function (r) { return usOwnPct(r.pct); }, value: function (r) { return r.pct; } },
       { key: "c", label: "Förändring", cell: usOwnChange, value: function (r) { return r.prev == null ? 0 : r.pct - r.prev; } },
-      { key: "d", label: "Anmäld", align: "l", hideSm: true, cell: function (r) { return '<a href="' + safeUrl(secUrl(r)) + '" target="_blank" rel="noopener">' + esc(shortStamp(r.filed)) + " ↗</a>"; }, value: function (r) { return r.filed; } }
+      { key: "d", label: "Anmäld", hideSm: true, cell: function (r) { return '<a href="' + safeUrl(secUrl(r)) + '" target="_blank" rel="noopener">' + esc(shortStamp(r.filed)) + " ↗</a>"; }, value: function (r) { return r.filed; } }
     ];
     // Bolagen med störst andel hos en enskild ägare
     var big = [];
@@ -1817,7 +1939,7 @@
       { key: "d", label: "Senast anmäld", align: "l", hideSm: true, cls: "muted", cell: function (r) { return esc(shortStamp(r.filed)); }, value: function (r) { return r.filed; } }
     ];
     return head +
-      '<p class="lead-figure"><b>' + int(r30.length) + (r30.length === 1 ? " anmälan" : " anmälningar") + "</b> de senaste 30 dagarna, varav " + int(r30.filter(function (r) { return r.form.indexOf("13D") === 0; }).length) + " från aktiva ägare.</p>" +
+      '<p class="lead-figure"><b>' + int(r30.length) + (r30.length === 1 ? " anmälan" : " anmälningar") + "</b> de senaste 30 dagarna, " + (function (n) { return n ? "varav " + int(n) + " från aktiva ägare" : "alla från passiva ägare"; })(r30.filter(function (r) { return r.form.indexOf("13D") === 0; }).length) + ".</p>" +
       '<section class="block section-gap"><div class="block-head"><h2>Senaste anmälningarna</h2><span class="note">De senaste ' + int(U.days) + " dagarna</span></div>" +
       '<p class="desc">' + US_OWN_INFO + "</p>" +
       table("usown-list", cols, U.recent, { sort: { col: "d", dir: -1 }, limit: 50, expand: true, csv: true }) + "</section>" +
@@ -1838,7 +1960,7 @@
       { key: "w", label: "Ägare", align: "l", cls: "name", cell: function (r) { return '<span class="nm-plain">' + esc(r.who) + '</span><span class="sub">' + (r.shares ? int(r.shares) + " aktier" : "") + '<span class="show-sm-i"> · ' + esc(shortStamp(r.filed)) + "</span></span>"; } },
       { key: "f", label: "Typ", align: "l", cell: function (r) { return usOwnForm(r.form); } },
       { key: "p", label: "Andel", cell: function (r) { return usOwnPct(r.pct); } },
-      { key: "d", label: "Anmäld", align: "l", hideSm: true, cell: function (r) { return '<a href="' + safeUrl(secUrl(r)) + '" target="_blank" rel="noopener">' + esc(r.filed) + " ↗</a>"; } }
+      { key: "d", label: "Anmäld", hideSm: true, cell: function (r) { return '<a href="' + safeUrl(secUrl(r)) + '" target="_blank" rel="noopener">' + dayText(r.filed) + " ↗</a>"; }, csv: function (r) { return r.filed; } }
     ];
     return '<section class="block section-gap"><div class="block-head"><h2>Stora ägare</h2><span class="note">' + int(hs.length) + (hs.length === 1 ? " ägare" : " ägare") + " över 5 %</span></div>" +
       '<p class="desc">' + US_OWN_INFO + "</p>" +
@@ -1945,12 +2067,12 @@
     var lower = Q.filter(function (q) { return q.pct < last.pct; }).length, higher = Q.filter(function (q) { return q.pct > last.pct; }).length;
     var since = Q[0].date.slice(0, 4);
     var where = lower === 0 ? ", den lägsta nivån sedan " + since : higher === 0 ? ", den högsta nivån sedan " + since : "";
-    var html = head + '<p class="lead-figure section-gap">De aktiva aktiefonderna hade <b>' + cashPct(last.pct) + "</b> av pengarna i kassa den " + dateText(last.date) + where +
-      ". Snittet sedan " + since + " är " + cashPct(avg) + ".</p>";
-    html += '<dl class="figures">' +
+    var html = head + '<dl class="figures">' +
       fig("Aktiva aktiefonder", cashPct(last.pct), prev ? ppText(last.pct - prev.pct) + " på ett kvartal" : "") +
       fig("Sverigefonder", cashPct(last.se.pct), prev ? ppText(last.se.pct - prev.se.pct) + " på ett kvartal" : "") +
       fig("Globala och andra", cashPct(last.world.pct), prev ? ppText(last.world.pct - prev.world.pct) + " på ett kvartal" : "") + "</dl>";
+    html += '<p class="lead-figure">De aktiva aktiefonderna hade <b>' + cashPct(last.pct) + "</b> av pengarna i kassa den " + dateText(last.date) + where +
+      ". Snittet sedan " + since + " är " + cashPct(avg) + ".</p>";
     var pts = function (k) { return Q.map(function (q) { return { d: q.date, v: k ? q[k].pct : q.pct }; }); };
     html += '<section class="block section-gap"><div class="block-head"><h2>Kassan över tid</h2><span class="note">' + int(last.n) + " fonder, " + bigSek(last.aum) + "</span></div>" +
       '<p class="desc">' + (function () {
@@ -2015,15 +2137,15 @@
     if (!rows.length) return '<p class="desc">Inga aktier.</p>';
     var cols = [{ key: "n", label: "Aktie", align: "l", cls: "name", cell: ixStockCell, value: function (x) { return x.n; } }];
     if (r.done) {
-      cols.push({ key: "c", label: side === "add" ? "Indexfonderna köpte" : "Indexfonderna sålde", cell: function (x) {
+      cols.push({ key: "c", label: (side === "add" ? "Indexfonderna\u00a0köpte" : "Indexfonderna\u00a0sålde") + " (mkr)", cell: function (x) {
         if (x.chg == null) return '<span class="muted">–</span>';
         var v = side === "add" ? x.chg : -x.chg;
-        return Math.abs(x.chg) < 5e4 ? '<span class="muted">Inget</span>' : '<span class="' + cls(x.chg) + '">' + bigSek(v) + "</span>";
+        return Math.abs(x.chg) < 5e4 ? '<span class="muted">Inget</span>' : '<span class="' + cls(x.chg) + '">' + mkr(v) + "</span>";
       }, value: function (x) { return x.chg == null ? null : Math.abs(x.chg); } });
-      cols.push({ key: "a", label: "Alla fonder netto", hideSm: true, cell: function (x) { return x.all == null ? '<span class="muted">–</span>' : '<span class="' + cls(x.all) + '">' + bigSek(x.all, true) + "</span>"; }, value: function (x) { return x.all; } });
+      cols.push({ key: "a", label: "Alla fonder netto (mkr)", hideSm: true, cell: function (x) { return x.all == null ? '<span class="muted">–</span>' : '<span class="' + cls(x.all) + '">' + mkr(x.all, true) + "</span>"; }, value: function (x) { return x.all; } });
     } else {
-      cols.push({ key: "o", label: "Indexfonderna äger", cell: function (x) { return x.own == null ? '<span class="muted">–</span>' : x.own < 5e4 ? '<span class="muted">Inga aktier</span>' : bigSek(x.own); }, value: function (x) { return x.own; } });
-      cols.push({ key: "h", label: "Alla fonder äger", hideSm: true, cell: function (x) { return x.hold == null ? '<span class="muted">–</span>' : x.hold < 5e4 ? '<span class="muted">Inga aktier</span>' : bigSek(x.hold); }, value: function (x) { return x.hold; } });
+      cols.push({ key: "o", label: "Indexfonderna\u00a0äger (mkr)", cell: function (x) { return x.own == null ? '<span class="muted">–</span>' : x.own < 5e4 ? '<span class="muted">Inga aktier</span>' : mkr(x.own); }, value: function (x) { return x.own; } });
+      cols.push({ key: "h", label: "Alla fonder äger (mkr)", hideSm: true, cell: function (x) { return x.hold == null ? '<span class="muted">–</span>' : x.hold < 5e4 ? '<span class="muted">Inga aktier</span>' : mkr(x.hold); }, value: function (x) { return x.hold; } });
     }
     return table(id, cols, rows, { sort: { col: r.done ? "c" : "o", dir: -1 }, static: true });
   }
@@ -2048,7 +2170,7 @@
         (tn ? "Indexfonderna som följer indexet (" + tn + ") köpte och sålde så här under " + quarterLabel(r.q) + ", kvartalet då ändringen gällde." : "") :
         "Ändringen gäller från " + dateText(r.effective) + ". Fondernas affärer det kvartalet publiceras av Finansinspektionen ungefär två månader efter kvartalets slut. " +
           (tn ? "Tills dess visas vad indexfonderna som följer indexet (" + tn + ") ägde vid utgången av " + quarterLabel(r.q) + "." : "");
-      html += '<section class="block section-gap"><div class="block-head"><h2>' + esc(r.name) + " · " + dateText(r.effective) + "</h2>" +
+      html += '<section class="block section-gap"><div class="block-head"><h2>' + esc(r.name) + ", " + dateText(r.effective).replace(/ /g, "\u00a0") + "</h2>" +
         (r.announced ? '<span class="note">Meddelat ' + dateText(r.announced) + "</span>" : "") + "</div>" +
         '<p class="desc">' + desc + "</p></section>" +
         '<div class="grid-2 ix-grid"><div><h3 class="rw-h">Tas in</h3>' + ixTable("ix-add-" + i, r, "add") + '</div><div><h3 class="rw-h">Lyfts ur</h3>' + ixTable("ix-rem-" + i, r, "remove") + "</div></div>";
@@ -2084,6 +2206,15 @@
   function needIssues() {
     return need("issues", function () { return getJSON("data/issues.json").then(function (d) { state.issues = d; }); });
   }
+  // Bolag som inte finns i fondernas innehav får namnet ur pressmeddelandets adress ("/a/s2medical/…"), skrivet som i rubriken
+  function issueName(r) {
+    var m = /\/a\/([^/]+)\//.exec(r[7] || "");
+    if (!m) return r[6];
+    var words = String(r[6]).split(/[\s:,]+/);
+    return m[1].split("-").map(function (w) {
+      return words.filter(function (x) { return x.toLowerCase() === w; })[0] || (/^(ab|asa|oyj)$/.test(w) ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1));
+    }).join(" ");
+  }
   function quarterOfDate(d) { return d.slice(0, 4) + "Q" + Math.ceil(+d.slice(5, 7) / 3); }
   function viewIssues() {
     document.title = "Nyemissioner – Fondinsyn";
@@ -2094,7 +2225,7 @@
     state.index.quarters.forEach(function (x) { have[x.id] = true; });
     var rows = state.issues.rows.map(function (r) {
       var s = r[1].map(function (i) { return se.byIsin[i]; }).filter(Boolean)[0];
-      return { date: r[0], isin: r[1][0], s: s, name: s ? s.name : r[6], kind: r[2], amount: r[3], cur: r[4], price: r[5], title: r[6], url: r[7], q: quarterOfDate(r[0]) };
+      return { date: r[0], isin: r[1][0], s: s, name: s ? s.name : issueName(r), kind: r[2], amount: r[3], cur: r[4], price: r[5], title: r[6], url: r[7], q: quarterOfDate(r[0]) };
     });
     // Fonderna som köpte aktien det kvartal emissionen gjordes (kvartalets data laddas när den behövs)
     var fundsCell = function (r) {
@@ -2108,15 +2239,15 @@
       return '<a href="#/aktie/' + r.isin + '" title="' + esc(buyers.slice(0, 5).map(function (t) { return t.f.name; }).join(", ")) + '">' + int(buyers.length) + (buyers.length === 1 ? " fond" : " fonder") + " köpte</a>";
     };
     var nameOf = function (r) {
-      var sub = esc(r.date) + " · " + (ISSUE_KIND[r.kind] || "Nyemission");
-      return r.s ? nameCell(stockHref(r.s), r.name, sub) : '<span class="nm-plain">' + esc(r.name) + '</span><span class="sub">' + sub + "</span>";
+      var sub = dayText(r.date) + " · " + (ISSUE_KIND[r.kind] || "Nyemission");
+      return r.s ? nameCell(stockHref(r.s), r.name, sub) : '<span class="nm-plain">' + esc(r.name) + '</span><span class="sub show-sm">' + sub + "</span>";
     };
     var cols = [
       { key: "name", label: "Bolag", align: "l", cls: "name", cell: nameOf, value: function (r) { return r.name; } },
-      { key: "amount", label: "Belopp", cell: function (r) { return r.amount ? curAmount(r.amount, r.cur) : "–"; }, value: function (r) { return r.amount; } },
+      { key: "amount", label: "Belopp (mkr)", cell: function (r) { return r.amount ? amountCell(r.amount, r.cur) : "–"; }, value: function (r) { return r.amount; } },
       { key: "price", label: "Teckningskurs", hideSm: true, cell: function (r) { return r.price ? nf2.format(r.price) + " kr" : "–"; }, value: function (r) { return r.price; } },
       { key: "funds", label: "Fonderna", align: "l", hideSm: true, cell: fundsCell },
-      { key: "date", label: "Pressmeddelande", align: "l", hideSm: true, cell: function (r) { return '<a href="' + safeUrl(mfnHref(r.url)) + '" target="_blank" rel="noopener">' + esc(r.date) + " ↗</a>"; }, value: function (r) { return r.date; } }
+      { key: "date", label: "Pressmeddelande", hideSm: true, cell: function (r) { return '<a href="' + safeUrl(mfnHref(r.url)) + '" target="_blank" rel="noopener">' + dayText(r.date) + " ↗</a>"; }, value: function (r) { return r.date; }, csv: function (r) { return r.date; } }
     ];
     return head +
       '<section class="block section-gap"><div class="block-head"><h2>Senaste nyemissionerna</h2><span class="note">' + int(rows.length) + " de senaste fyra månaderna</span></div>" +
@@ -2179,7 +2310,7 @@
         res: res, resKind: ebit ? "ebit" : net ? "net" : null,
         rg: res ? (res[1] > 0 ? res[0] / res[1] - 1 : null) : null,
         better: res ? res[0] - res[1] : null,
-        mg: rev && ebit && Math.abs(ebit[0]) <= rev[0] ? [ebit[0] / rev[0], ebit[1] / rev[1]] : null,
+        mg: rev && ebit && Math.abs(ebit[0]) <= rev[0] ? [ebit[0] / rev[0], Math.abs(ebit[1]) <= rev[1] ? ebit[1] / rev[1] : null] : null,
         react: r[9]
       });
     });
@@ -2231,10 +2362,8 @@
       { key: "date", label: "Rapport", hideSm: true, cell: function (x) { return esc(shortStamp(x.date)); }, value: function (x) { return x.date; } },
       { key: "g", label: "Försäljning", hideSm: true, cell: function (x) { return x.g == null ? "–" : '<span class="' + cls(x.g) + '">' + growthText(x.g) + "</span>"; }, value: function (x) { return x.g; } },
       { key: "rg", label: "Resultat", cell: resText, value: function (x) { return x.rg != null && x.res[0] >= 0 ? x.rg : x.better == null ? null : x.better > 0 ? 9 : -9; } },
-      { key: "mg", label: "Rörelsemarginal", hideSm: true, cell: function (x) {
-        return x.mg ? nf1.format(x.mg[0] * 100) + ' %<span class="sub">' + nf1.format(x.mg[1] * 100) + " % i fjol</span>" : "–";
-      }, value: function (x) { return x.mg ? x.mg[0] : null; } },
-      { key: "react", label: "Aktien på rapportdagen", hideSm: true, cell: function (x) { return x.react == null ? "–" : '<span class="' + cls(x.react) + '">' + pct(x.react / 100, 1) + "</span>"; }, value: function (x) { return x.react; } }
+      { key: "mg", label: "Rörelsemarginal", hideSm: true, cell: function (x) { return x.mg ? nf1.format(x.mg[0] * 100) + " %" : "–"; }, value: function (x) { return x.mg ? x.mg[0] : null; } },
+      { key: "mg0", label: "Marginal i fjol", hideSm: true, cls: "muted", cell: function (x) { return x.mg && x.mg[1] != null ? nf1.format(x.mg[1] * 100) + " %" : "–"; }, value: function (x) { return x.mg ? x.mg[1] : null; } }
     ];
 
     // Kommande rapporter de närmaste 30 dagarna
@@ -2275,8 +2404,8 @@
       '<section class="block section-gap"><div class="block-head"><h2>Kommande rapporter</h2><span class="note">De närmaste 30 dagarna, med fondernas innehav i bolaget</span></div>' +
       (cal ? '<div class="cal-grid">' + cal + "</div>" : '<p class="desc">Inga rapporter är inlagda de närmaste 30 dagarna.</p>') + "</section>" +
       '<p class="desc section-gap">Källa: bolagens egna kvartalsrapporter och pressmeddelanden på MFN. Siffrorna tas bara med när de bekräftas av pressmeddelandet eller årsredovisningen; ' +
-      "annars står ett streck. Försäljningen visas inte för banker och andra finansbolag. Resultat är rörelseresultatet, eller resultatet efter skatt när rörelseresultatet saknas. " +
-      "Aktien på rapportdagen är kursens förändring den dag rapporten kom.</p>";
+      'annars står ett streck. Försäljningen visas inte för banker och andra finansbolag. Resultat är rörelseresultatet, eller resultatet efter skatt när rörelseresultatet saknas. ' +
+      'Hur aktierna rörde sig på rapportdagen står på <a href="#/reaktioner">Börsens reaktion</a>.</p>';
   }
 
   // Flikar överst på Bolagens rapporter och Börsens reaktion
@@ -2422,12 +2551,12 @@
       (top.length ? fig("Mest köpt av fonderna", '<a href="' + stockHref(top[0]) + '">' + esc(shortCo(top[0].name)) + "</a>", bigSek(top[0].flow, true)) : "") +
       (shortest ? fig("Mest blankad", '<a href="' + stockHref(shortest) + '">' + esc(shortCo(shortest.name)) + "</a>", nf2.format(shortest._short) + " % av aktierna") : "") +
       "</dl>";
-    var nameWithSub = stockCol(function (s) { return esc(s.sector) + " · " + int(s.f2) + " fonder · " + mkr(s.val2) + " mkr"; });
+    var nameWithSub = stockCol(function (s) { return int(s.f2) + " fonder · " + bigSek(s.val2); });
     var cols = [nameWithSub, col.sector, col.funds, col.value];
     if (haveShares) cols.push({ key: "own", label: "Ägarandel", hideSm: true, cell: function (s) { return ownText(ownShare(s)); }, value: function (s) { return ownShare(s); } });
     cols.push(col.flow);
-    cols.push({ key: "ins", label: "Insiders 90 d", hideSm: true, cell: function (s) {
-      return s._ins == null ? '<span class="muted">–</span>' : '<span class="' + cls(s._ins) + '">' + bigSek(s._ins, true) + "</span>";
+    cols.push({ key: "ins", label: "Insiders 90 d (mkr)", hideSm: true, cell: function (s) {
+      return s._ins == null ? '<span class="muted">–</span>' : '<span class="' + cls(s._ins) + '">' + mkr(s._ins, true) + "</span>";
     }, value: function (s) { return s._ins; } });
     cols.push({ key: "short", label: "Blankat", hideSm: true, cell: function (s) {
       return s._short == null ? "…" : s._short ? nf2.format(s._short) + " %" : '<span class="muted">–</span>';
@@ -2478,7 +2607,7 @@
       return !q || s.name.toLowerCase().indexOf(q) >= 0 || s.isin.toLowerCase().indexOf(q) >= 0;
     });
     var world = state.market === "world";
-    var nameWithSub = stockCol(function (s) { return (world && s.country ? esc(countryName(s.country)) + " · " : "") + esc(s.sector) + " · " + int(s.f2) + " fonder · " + mkr(s.val2) + " mkr"; });
+    var nameWithSub = stockCol(function (s) { return (world && s.country ? esc(countryName(s.country)) + " · " : "") + int(s.f2) + " fonder · " + bigSek(s.val2); });
     // Fondernas ägarandel finns för svenska bolag på Nasdaq Stockholm och First North
     var ownCol = !world && needShares() ? [{ key: "own", label: "Ägarandel", hideSm: true, cell: function (s) { return ownText(ownShare(s)); }, value: function (s) { return ownShare(s); } }] : [];
     var cols = [nameWithSub].concat(world ? [col.country] : [], [col.sector, col.funds, col.dFunds, col.value], ownCol, [col.flow, col.chg]);
@@ -2563,7 +2692,7 @@
       }
     }
     if (!rows.length) return "";
-    return '<section class="stock-sum" aria-label="Läget för aktien"><h2 class="ss-h">Läget just nu</h2><dl' + (rows.length > 4 ? ' class="many"' : "") + ">" + rows.join("") + "</dl></section>";
+    return '<section class="stock-sum" aria-label="Läget för aktien"><h2 class="ss-h">Läget just nu</h2><dl' + ">" + rows.join("") + "</dl></section>";
   }
 
   function viewStock(isin) {
@@ -2575,7 +2704,7 @@
     }
     var hasHist = needStockHistory(isin);
     var hs = hasHist ? histFor(isin) : null;
-    if (!s && !hs) return notFound("Aktien finns inte i " + quarterLabel(state.q) + ".");
+    if (!s && !hs) return notFound("Aktien finns inte", "Ingen svensk fond ägde aktien " + quarterLabel(state.q) + ", eller så är adressen fel. Sök efter bolaget eller titta i listan.", "#/aktier", "Alla aktier");
     var name = s ? s.name : hs.name;
     document.title = name + " – Fondinsyn";
     var world = isin.slice(0, 2) !== "SE";
@@ -2710,7 +2839,7 @@
     if (!cur || cur === "SEK") return bigSek(v);
     if (v == null || !isFinite(v)) return "–";
     var a = Math.abs(v), unit = { EUR: "euro", USD: "dollar", NOK: "norska kronor", DKK: "danska kronor" }[cur] || cur;
-    return fixMinus(a >= 1e9 ? nf1.format(v / 1e9) + " md " : a >= 1e6 ? nf0.format(v / 1e6) + " mn " : nf0.format(v) + " ") + unit;
+    return fixMinus(a >= 1e9 ? nf1.format(v / 1e9) + " mdr " : a >= 1e6 ? nf0.format(v / 1e6) + " mn " : nf0.format(v) + " ") + unit;
   }
   function smallMoney(v, cur) {
     var unit = !cur || cur === "SEK" ? "kr" : ({ EUR: "euro", USD: "dollar" }[cur] || cur);
@@ -2908,7 +3037,7 @@
       '<div class="dv-plot" role="img" aria-label="Utdelning per aktie och år">' + last8.map(function (h) {
         var tot = h[1] + h[2];
         return '<div class="dv-col" title="' + esc(h[0] + ": " + perShare(tot, cur) + (h[2] ? " (varav " + perShare(h[2], cur) + " extra)" : "")) + '">' +
-          '<div class="dv-val">' + (tot ? nf2.format(tot).replace(/,00$/, "") : "0") + '</div><div class="dv-area">' +
+          '<div class="dv-val">' + (tot ? nf2.format(tot) : "0") + '</div><div class="dv-area">' +
           (h[2] ? '<span class="dv-bar extra" style="height:' + (h[2] / max * 100).toFixed(1) + '%"></span>' : "") +
           '<span class="dv-bar" style="height:' + (h[1] / max * 100).toFixed(1) + '%"></span></div><div class="qb-lbl">' + h[0] + "</div></div>";
       }).join("") + "</div>" +
@@ -3973,7 +4102,7 @@
   function viewFund(id, sub) {
     var d = quarterData();
     var f = d.fi[id] || d.se.fundById[id];
-    if (!f) return notFound("Fonden finns inte i " + quarterLabel(state.q) + ".");
+    if (!f) return notFound("Fonden finns inte", "Fonden rapporterade inga innehav för " + quarterLabel(state.q) + ". Den kan ha lagts ner, slagits ihop eller bytt namn.", "#/fonder", "Alla fonder");
     document.title = f.name + " – Fondinsyn";
     var wds = fundWorld(id), hasWorld = !!wds;
     var seF = d.se.fundById[id];
@@ -4170,7 +4299,7 @@
       };
       return '<article class="mgr">' +
         '<header><a class="mgr-name" href="' + fundHref(info) + '">' + esc(info.name) + '</a><div class="mgr-co">' + esc(info.co) + "</div></header>" +
-        '<div class="mgr-stats"><span><b>' + bigSek(info.aum) + "</b> förmögenhet</span><span><b>" + feeText(info) + "</b> avgift</span><span><b>" + pctPlain(info.ar) + "</b> aktiv risk</span></div>" +
+        '<div class="mgr-stats"><span><b>' + bigSek(info.aum) + "</b>förmögenhet</span><span><b>" + feeText(info) + "</b>avgift</span><span><b>" + pctPlain(info.ar) + "</b>aktiv risk</span></div>" +
         '<div class="mgr-cols"><div><h3>Köpte mest</h3><ul>' + list(buys, "Inga köp") + "</ul></div>" +
         "<div><h3>Sålde mest</h3><ul>" + list(sells, "Inga sälj") + "</ul></div></div>" +
         '<a class="more" href="#/fond/' + encodeURIComponent(info.id) + '/affarer">Alla affärer</a>' +
@@ -4447,9 +4576,9 @@
     var stockCols = [
       stockCol(function (s) { return esc(s.sector) + " · " + int(s.f2) + " fonder"; }), col.flow,
       { key: "chg", label: "Δ antal aktier", hideSm: true, cell: col.chg.cell, value: col.chg.value },
-      { key: "ins", label: "Insiders 90 d", cell: function (s) {
+      { key: "ins", label: "Insiders 90 d (mkr)", cell: function (s) {
         var v = insNet(s.isin), note = v == null ? "" : closeNote(v, insNet(s.isin, true));
-        return v == null ? '<span class="muted">–</span>' : '<span class="' + cls(v) + '">' + bigSek(v, true) + "</span>" + (note ? '<span class="sub">' + note.slice(2) + "</span>" : "");
+        return v == null ? '<span class="muted">–</span>' : '<span class="' + cls(v) + '">' + mkr(v, true) + "</span>" + (note ? '<span class="sub">' + note.slice(2) + "</span>" : "");
       },
         value: function (s) { return insNet(s.isin); } },
       { key: "sh", label: "Blankning", hideSm: true, cell: function (s) { var a = hasShorts && state.shorts.byIsin[s.isin]; return a ? nf2.format(a.pct) + " %" : '<span class="muted">–</span>'; },
@@ -5053,8 +5182,7 @@
       return getJSON("data/offers.json").then(function (d) {
         d.offers.forEach(function (o) {
           o.name = cleanTarget(o.target);
-          // "Ambea AB ( publ )" blir "Ambea AB (publ)"
-          o.bidder = String(o.bidder || "").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").replace(/\s+/g, " ").trim();
+          o.bidder = orgName(o.bidder);
           o.holders = (o.holders || []).map(function (h) { return { id: h[0], name: h[1], v: h[2], w: h[3] }; });
           o.held = o.holders.reduce(function (a, h) { return a + h.v; }, 0);
         });
@@ -5069,8 +5197,20 @@
       return getJSON("data/bids.json").then(function (d) { state.bids = d.bids || []; state.bidEvents = d.events || []; }, function () { state.bids = []; state.bidEvents = []; });
     });
   }
+  // Erbjudandehandlingar där registret inte säger vilket bolag budet gäller: samma budgivare och pris som i ett pressmeddelande
+  function nameOffers() {
+    if (!state.bids || !state.offers || state.offers.named) return;
+    state.offers.named = true;
+    var first = function (n) { return String(n || "").toLowerCase().split(/[\s,]+/)[0]; };
+    state.offers.offers.forEach(function (o) {
+      if (o.name || o.price == null) return;
+      var b = state.bids.filter(function (x) { return x.price != null && Math.abs(x.price - o.price) < 0.005 && first(x.bidder) === first(o.bidder) && x.date <= o.date; })[0];
+      if (b) { o.name = cleanTarget(b.name); o.isins = b.isins; }
+    });
+  }
   function newBids(isin) {
     if (!state.bids || !state.offers) return [];
+    nameOffers();
     return state.bids.filter(function (b) {
       if (isin && b.isins.indexOf(isin) < 0) return false;
       var from = new Date(Date.parse(b.date) - 14 * 864e5).toISOString().slice(0, 10);
@@ -5160,6 +5300,7 @@
     if (!needOffers()) return head + (failed("offers") ? errorBlock() : loadingBlock("Laddar uppköp…"));
     needHistory("se");
     if (id) return viewOffer(id);
+    var fresh = needBids() ? newBids() : [];
     var offers = state.offers.offers;
     var withTarget = offers.filter(function (o) { return o.name; });
     var prem = offers.map(function (o) { return o.premium; }).filter(function (p) { return p != null; }).sort(function (a, b) { return a - b; });
@@ -5184,13 +5325,13 @@
     var top = winners[0];
 
     var targetCell = function (o) {
-      var nm = o.name || "Okänt bolag";
+      var nm = o.name || "Bolaget framgår inte av registret";
       var href = o.isins && o.isins.length ? "#/aktie/" + o.isins[0] : null;
-      var sub = dateText(o.date) + " · " + esc(o.bidder) + (o.premium != null ? " · premie " + nf1.format(o.premium) + " %" : "");
+      var sub = dayText(o.date) + " · " + esc(o.bidder);
       return (href ? nameCell(href, nm, sub) : '<span class="nm-plain">' + esc(nm) + '</span><span class="sub show-sm">' + sub + "</span>");
     };
     var cols = [
-      { key: "date", label: "Datum", align: "l", cls: "muted", hideSm: true, cell: function (o) { return o.date; }, value: function (o) { return o.date; } },
+      { key: "date", label: "Datum", align: "l", cls: "muted", hideSm: true, cell: function (o) { return dayText(o.date); }, value: function (o) { return o.date; }, csv: function (o) { return o.date; } },
       { key: "name", label: "Bolag", align: "l", cls: "name", cell: targetCell, value: function (o) { return o.name || ""; } },
       { key: "bidder", label: "Budgivare", align: "l", cls: "muted", hideSm: true, cell: function (o) { return esc(o.bidder); }, value: function (o) { return o.bidder; } },
       { key: "price", label: "Pris", hideSm: true, cell: offerPriceText, value: function (o) { return o.price; } },
@@ -5203,16 +5344,15 @@
     var winCols = [
       { key: "name", label: "Fond", align: "l", cls: "name", cell: function (f) { return nameCell(fundHref(f), f.name, f.targets.slice(0, 4).join(", ")); } },
       { key: "n", label: "Uppköpta innehav", cell: function (f) { return '<span class="streak pos">' + f.n + "</span>"; } },
-      { key: "v", label: "Värde vid budet", cell: function (f) { return bigSek(f.v); } },
+      { key: "v", label: "Värde vid budet (mkr)", cell: function (f) { return mkr(f.v); } },
       { key: "t", label: "Bolag", align: "l", cls: "muted", hideSm: true, cell: function (f) { return esc(f.targets.slice(0, 4).join(", ") + (f.targets.length > 4 ? " …" : "")); } }
     ];
 
     // Nya bud som ännu inte har någon erbjudandehandling hos FI
-    var fresh = needBids() ? newBids() : [];
     var freshCols = [
-      { key: "date", label: "Datum", align: "l", cls: "muted", hideSm: true, cell: function (b) { return b.date; } },
+      { key: "date", label: "Datum", align: "l", cls: "muted", hideSm: true, cell: function (b) { return dayText(b.date); } },
       { key: "name", label: "Bolag", align: "l", cls: "name", cell: function (b) {
-        return nameCell("#/aktie/" + b.isins[0], cleanTarget(b.name) || "Okänt bolag", b.date + (b.bidder ? " · " + esc(b.bidder) : ""));
+        return nameCell("#/aktie/" + b.isins[0], cleanTarget(b.name) || "Bolaget framgår inte", dayText(b.date) + (b.bidder ? " · " + esc(b.bidder) : ""));
       } },
       { key: "bidder", label: "Budgivare", align: "l", cls: "muted", hideSm: true, cell: function (b) { return b.bidder ? esc(b.bidder) : "–"; } },
       { key: "price", label: "Pris per aktie", cell: bidPriceText },
@@ -5222,7 +5362,7 @@
         return (b.rec === "ja" ? "Rekommenderar budet" : b.rec === "nej" ? '<span class="neg">Avråder</span>' : "–") +
           (s ? '<span class="sub">' + outcomeLabel(s) + " " + s.note + "</span>" : "");
       } },
-      { key: "src", label: "", cell: function (b) { return '<a href="' + safeUrl(b.url) + '" target="_blank" rel="noopener">Pressmeddelande ↗</a>'; } }
+      { key: "src", label: "", cell: function (b) { return '<a href="' + safeUrl(b.url) + '" target="_blank" rel="noopener"><span class="hide-sm">Pressmeddelande</span><span class="show-sm-i">Läs</span> ↗</a>'; } }
     ];
     var freshHtml = fresh.length ? '<section class="block section-gap"><div class="block-head"><h2>Nya bud</h2><span class="note">' +
       (fresh.length === 1 ? "1 bud" : int(fresh.length) + " bud") + " utan erbjudandehandling än</span></div>" +
@@ -5252,12 +5392,12 @@
 
   function viewOffer(id) {
     var o = state.offers.offers.filter(function (x) { return x.id === id; })[0];
-    if (!o) return notFound("Budet finns inte.");
+    if (!o) return notFound("Budet finns inte", "Uppköpserbjudandet finns inte i Finansinspektionens register, eller så är adressen fel.", "#/uppkop", "Alla uppköp");
     document.title = (o.name ? o.name + ": uppköp" : "Bud från " + o.bidder) + " – Fondinsyn";
     var st = offerStatus(o);
     var cols = [
       { key: "name", label: "Fond", align: "l", cls: "name", cell: function (h) { return nameCell(fundHref(h), h.name, bigSek(h.v) + (h.w != null ? " · " + nf1.format(h.w * 100) + " % av fonden" : "")); } },
-      { key: "v", label: "Innehav", cell: function (h) { return bigSek(h.v); }, value: function (h) { return h.v; } },
+      { key: "v", label: "Innehav (mkr)", cell: function (h) { return mkr(h.v); }, value: function (h) { return h.v; } },
       { key: "w", label: "Andel av fonden", cell: function (h) { return h.w != null ? nf2.format(h.w * 100) + " %" : "–"; }, value: function (h) { return h.w; } }
     ];
     return '<div class="page-head"><div class="crumbs"><a href="#/uppkop">Uppköp</a> / ' + esc(o.name || o.bidder) + "</div>" +
@@ -5283,7 +5423,8 @@
         d.agg = d.aggregate.map(function (r) { return { name: r[0].trim(), isin: r[1], pct: r[2], date: r[3], ch30: r[4] }; });
         d.byIsin = {};
         d.agg.forEach(function (a) { if (a.isin) d.byIsin[a.isin] = a; });
-        d.cur = d.current.map(function (r) { return { holder: r[0], isin: r[1], pct: r[2], date: r[3] }; });
+        d.cur = d.current.map(function (r) { return { holder: orgName(r[0]), isin: r[1], pct: r[2], date: r[3] }; });
+        d.recent.forEach(function (r) { r[1] = orgName(r[1]); });
         d.holdersOf = {};
         d.cur.forEach(function (c) { (d.holdersOf[c.isin] = d.holdersOf[c.isin] || []).push(c); });
         state.shorts = d;
@@ -5338,7 +5479,7 @@
       { key: "ch30", label: "Δ 30 dagar", hideSm: true, cell: function (a) { return pctCell(a.ch30, true); }, value: function (a) { return a.ch30; } },
       { key: "n", label: "Blankare ≥0,5 %", hideSm: true, cell: function (a) { return int((d.holdersOf[a.isin] || []).length); }, value: function (a) { return (d.holdersOf[a.isin] || []).length; } },
       { key: "funds", label: "Fonder äger", hideSm: true, cell: function (a) { var s = shortStock(a.isin); return s ? int(s.f2) : "–"; }, value: function (a) { var s = shortStock(a.isin); return s ? s.f2 : null; } },
-      { key: "flow", label: "Fondernas nettoköp " + quarterLabel(state.q), hideSm: true, cell: function (a) { var s = shortStock(a.isin); return s && s.netFlow != null ? '<span class="' + cls(s.flow) + '">' + mkr(s.flow, true) + " mkr</span>" : "–"; },
+      { key: "flow", label: "Fondernas nettoköp " + quarterLabel(state.q) + " (mkr)", hideSm: true, cell: function (a) { var s = shortStock(a.isin); return s && s.netFlow != null ? '<span class="' + cls(s.flow) + '">' + mkr(s.flow, true) + "</span>" : "–"; },
         value: function (a) { var s = shortStock(a.isin); return s ? s.netFlow : null; } }
     ];
     var chCols = [
@@ -5390,7 +5531,7 @@
       '<section class="block section-gap"><div class="block-head"><h2>Senaste ändringarna</h2><span class="note">Senaste 30 dagarna</span></div>' +
       table("shorts-recent", recentCols, d.recent.slice(0, 60), { static: true, empty: "Inga ändringar." }) + "</section>" +
       '<p class="desc section-gap">FI publicerar namn bara för positioner på minst 0,5 % av aktierna. Den sammanlagda blankningen inkluderar även mindre positioner från 0,1 %. ' +
-      "Förändringen över 30 dagar bygger på de offentliga positionerna. Källa: Finansinspektionens blankningsregister, uppdaterad " + esc(d.built) + ".</p>";
+      "Förändringen över 30 dagar bygger på de offentliga positionerna. Källa: Finansinspektionens blankningsregister, uppdaterad " + dateText(d.built) + ".</p>";
   }
 
   // Blankning på aktiesidan
@@ -5436,6 +5577,14 @@
     return r.close ? '<span class="close-of" title="' + esc(CLOSE_INFO) + '">Närstående till</span> ' + n : n;
   }
   // ", varav 468 mkr via närstående" när mer än hälften av nettot kommer från närstående
+  // Raden under bolaget: antalet köpare, och bruttobeloppet bara när det skiljer sig från nettot i kolumnen bredvid
+  function insiderSub(e, sold) {
+    var part = [], gross = sold ? e.sell : e.buy, other = sold ? e.buy : e.sell;
+    if (other > 0.01 * gross) part.push((sold ? "Sålt " : "Köpt ") + bigSek(gross));
+    if (!sold) part.push(int(e.nBuyers) + " köpare");
+    var t = part.join(" · "), c = closeNote(e.net, e.close);
+    return t ? t + c : c ? capFirst(c.slice(2)) : "";
+  }
   function closeNote(total, part) {
     if (!part || !total || Math.abs(part) < 0.5 * Math.abs(total)) return "";
     return Math.abs(part) >= 0.95 * Math.abs(total) ? ", nästan allt via närstående" : ", varav " + bigSek(Math.abs(part)) + " via närstående";
@@ -5712,17 +5861,7 @@
         quarterLabel(m.id) + ", innehåller " + int(nFunds) + " fonder och " + int(d.se.stocks.length) + " svenska aktier. Allt hämtas och räknas automatiskt tre gånger om dagen.</p>") +
 
       sec(2, "Källor",
-        '<table class="md-table md-stack"><thead><tr><th class="l">Källa</th><th class="l">Innehåll</th><th class="l">Uppdateras</th></tr></thead><tbody>' +
-        [["Finansinspektionen, fondinnehav", "Varje fonds alla innehav, fondförmögenhet, avgifter, aktiv risk", "Kvartalsvis"],
-         ["Finansinspektionen, insynsregistret", "Insiders köp och sälj i sina bolag", "Dagligen"],
-         ["Finansinspektionen, blankningsregistret", "Korta positioner över 0,5 % och summa per bolag", "Dagligen"],
-         ["Finansinspektionen, prospektregistret", "Erbjudandehandlingar vid uppköp", "Dagligen"],
-         ["Riksbanken", "Styrränta, stats- och bostadsobligationsräntor", "Dagligen"],
-         ["Pensionsmyndigheten", "Avkastning för fonderna på premiepensionens fondtorg", "Veckovis"],
-         ["Fondbolagens förening", "Insättningar och uttag per fondtyp och inriktning", "Månadsvis"],
-         ["Nasdaq", "Antal aktier per aktieslag (för ägarandel)", "Månadsvis per bolag"]].map(function (r) {
-          return '<tr><td class="l">' + r[0] + '</td><td class="l">' + r[1] + '</td><td class="l">' + r[2] + "</td></tr>";
-        }).join("") + "</tbody></table>") +
+        sourcesTable()) +
 
       sec(3, "Från innehavsrapport till aktiedata",
         "<p>FI publicerar en fil per kvartal med en XML-rapport per fond. Som aktier räknas innehav med tillgångsslaget överlåtbart värdepapper, ett ISIN och ett antal. " +
@@ -5814,8 +5953,7 @@
   function viewSavings() {
     document.title = "Fondsparandet – vart spararnas pengar går – Fondinsyn";
     var head = '<div class="page-head"><h1>Fondsparandet</h1><p class="meta lead">Hur mycket svenskarna sätter in i och tar ut ur fonder varje månad, ' +
-      "vilka sorters fonder som får pengarna och vilka enskilda fonder som växer mest. Månadssiffrorna kommer från Fondbolagens förening, " +
-      "flödena per fond är uppskattade ur Finansinspektionens fondinnehav.</p></div>";
+      "vilka sorters fonder som får pengarna och vilka fonder som växer mest.</p></div>";
     if (!needFlows()) return head + (failed("flows") ? errorBlock() : loadingBlock("Laddar fondsparandet…"));
     var D = state.flows, html = head;
 
@@ -5859,13 +5997,13 @@
       var typeRows = typeNames.map(function (n) {
         return { name: n === "TOTALT" ? "Alla fonder" : n, total: n === "TOTALT", m: net(n, last), ytd: sumNet(n, ytdFrom, last), y12: sumNet(n, last - 11, last), aum: T[n][last] ? T[n][last][1] : null };
       });
-      var colMsek = function (key, label, hide) { return { key: key, label: label, hideSm: hide, cell: function (r) { return msek(r[key], true); }, value: function (r) { return r[key]; } }; };
+      var colMsek = function (key, label, hide) { return { key: key, label: label + " (mdkr)", hideSm: hide, cell: function (r) { var v = r[key]; return v == null ? "–" : '<span class="' + cls(v) + '">' + signed(nf1.format(v / 1000), v) + "</span>"; }, value: function (r) { return r[key]; } }; };
       html += '<div class="grid-2 section-gap">' +
         block("Per fondtyp", "Nettosparande " + monthLabel(lm, true) + ", hittills i år och de senaste tolv månaderna.",
           table("sav-types", [
             { key: "name", label: "Fondtyp", align: "l", cls: "name", cell: function (r) { return '<span class="nm-plain">' + esc(r.name) + "</span>"; } },
             colMsek("m", monthLabel(lm)), colMsek("ytd", "I år", true), colMsek("y12", "12 mån"),
-            { key: "aum", label: "Förmögenhet", hideSm: true, cell: function (r) { return r.aum == null ? "–" : bigSek(r.aum * 1e6); } }
+            { key: "aum", label: "Förmögenhet (mdkr)", hideSm: true, cell: function (r) { return r.aum == null ? "–" : nf0.format(r.aum / 1000); } }
           ], typeRows, { static: true })) +
         (function () {
           var skip = { "AKTIEFONDER TOTALT": 1, "varav indexfonder": 1, "Ryssland": 1 };
@@ -5873,7 +6011,7 @@
             .sort(function (a, b) { return b.v - a.v; });
           var idx = sumNet("varav indexfonder", last - 11, last), allEq = sumNet("AKTIEFONDER TOTALT", last - 11, last);
           return block("Aktiefonder per inriktning", "Nettosparande de senaste tolv månaderna." +
-            (allEq ? " Indexfonderna fick " + bigSek(idx * 1e6, true) + " av aktiefondernas " + bigSek(allEq * 1e6, true) + "." : ""),
+            (allEq ? " Indexfonderna fick " + bigSek(idx * 1e6, true) + " och övriga aktiefonder " + bigSek((allEq - idx) * 1e6, true) + "." : ""),
             divBars(items));
         })() + "</div>";
     }
@@ -5914,7 +6052,7 @@
       html += '<div class="notice section-gap">Flöden per fond finns inte för ' + quarterLabel(state.q) + ".</div>";
     }
     html += '<p class="desc section-gap">Källor: <a href="https://www.fondbolagen.se/fakta_index/statistik/" rel="noopener">Fondbolagens förening</a> (månadsstatistik, ' +
-      "fonder som marknadsförs av föreningens medlemmar och premiepensionens fonder) och Finansinspektionens fondinnehav. Uppdaterad " + esc(D.built) + ".</p>";
+      "fonder som marknadsförs av föreningens medlemmar och premiepensionens fonder) och Finansinspektionens fondinnehav. Uppdaterad " + dateText(D.built) + ".</p>";
     return html;
   }
 
@@ -5981,7 +6119,7 @@
     var comp = Object.keys(by).map(function (k) { var e = by[k]; e.net = e.buy - e.sell; e.nBuyers = Object.keys(e.buyers).length; return e; });
     // Tolv månader: sammanställningen ur arkivet (data/insider-year.json, byggs av scripts/build-pages.ps1)
     var yearMode = insiderFilter.period === "365" && !insiderFilter.own && need("insider-year", function () { return getJSON("data/insider-year.json").then(function (x) { state.insiderYear = x; }); });
-    if (yearMode) comp = state.insiderYear.rows.map(function (y) { return { r: { issuer: y[1], isin: y[0] }, buy: y[2], sell: y[3], net: y[2] - y[3], nBuyers: y[4] }; });
+    if (yearMode) comp = state.insiderYear.rows.map(function (y) { return { r: { issuer: orgName(y[1]), isin: y[0] }, buy: y[2], sell: y[3], net: y[2] - y[3], nBuyers: y[4] }; });
     var periodText = yearMode ? "12 månaderna" : I.days + " dagarna";
     var top = comp.filter(function (e) { return e.net > 0; }).sort(function (a, b) { return b.net - a.net; });
     var topSold = comp.filter(function (e) { return e.net < 0; }).sort(function (a, b) { return a.net - b.net; });
@@ -5998,10 +6136,10 @@
     var fundFlow = function (e) { var s = ds.byIsin[e.r.isin]; return s && s.netFlow != null ? s.flow : null; };
     var compCols = function (sold) {
       return [
-        { key: "b", label: "Bolag", align: "l", cls: "name", cell: function (e) { return issuerCell(e.r, (sold ? "Sålt " + bigSek(e.sell) : "Köpt " + bigSek(e.buy) + " · " + int(e.nBuyers) + " köpare") + closeNote(e.net, e.close)); } },
-        { key: "net", label: "Netto insiders", cell: function (e) { return '<span class="' + cls(e.net) + '">' + bigSek(e.net, true) + "</span>"; }, value: function (e) { return e.net; } },
+        { key: "b", label: "Bolag", align: "l", cls: "name", cell: function (e) { return issuerCell(e.r, insiderSub(e, sold)); } },
+        { key: "net", label: "Netto insiders (mkr)", cell: function (e) { return '<span class="' + cls(e.net) + '">' + mkr(e.net, true) + "</span>"; }, value: function (e) { return e.net; } },
         { key: "n", label: "Köpare", hideSm: true, cell: function (e) { return int(e.nBuyers); }, value: function (e) { return e.nBuyers; } },
-        { key: "f", label: "Fondernas nettoköp " + quarterLabel(state.q), cell: function (e) { var v = fundFlow(e); return v == null ? "–" : '<span class="' + cls(v) + '">' + bigSek(v, true) + "</span>"; },
+        { key: "f", label: "Fondernas nettoköp " + quarterLabel(state.q) + " (mkr)", cell: function (e) { var v = fundFlow(e); return v == null ? "–" : '<span class="' + cls(v) + '">' + mkr(v, true) + "</span>"; },
           value: function (e) { return fundFlow(e); } }
       ];
     };
@@ -6047,7 +6185,7 @@
   // FI:s befattningar har ofta hårda mellanslag ("Verkställande direktör") som inte kan radbrytas
   function plainSpaces(s) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim(); }
   function insiderRow(r) {
-    return { tx: r[0], pub: r[1], issuer: r[2], isin: r[3], person: plainSpaces(r[4]), role: plainSpaces(r[5]), close: !!r[6], nature: r[7],
+    return { tx: r[0], pub: r[1], issuer: orgName(r[2]), isin: r[3], person: plainSpaces(r[4]), role: plainSpaces(r[5]), close: !!r[6], nature: r[7],
       vol: r[8], price: r[9], cur: r[10], sek: r[11], kind: r[7] === "Förvärv" ? "buy" : r[7] === "Avyttring" ? "sell" : "other" };
   }
   function stockInsiderRows(isin) {
@@ -6098,7 +6236,7 @@
     if (!a && !hs.length && !ser) return "";
     var html = '<section class="block section-gap"><div class="block-head"><h2>Blankning</h2>' +
       (a && a.pct >= 2 ? '<span class="pill neg">' + nf2.format(a.pct) + " % blankat</span>" : "") + "</div>";
-    html += '<p class="desc">' + (a ? "Totalt " + nf2.format(a.pct) + " % av aktierna är blankade (" + esc(a.date) + ")" + (a.ch30 != null && a.ch30 !== 0 ? ", " + (a.ch30 > 0 ? "upp " : "ned ") + nf2.format(Math.abs(a.ch30)) + " procentenheter på 30 dagar" : "") + "." : "Ingen blankning över 0,1 % just nu.") + "</p>";
+    html += '<p class="desc">' + (a ? "Totalt " + nf2.format(a.pct) + " % av aktierna är blankade (" + dayText(a.date) + ")" + (a.ch30 != null && a.ch30 !== 0 ? ", " + (a.ch30 > 0 ? "upp " : "ned ") + nf2.format(Math.abs(a.ch30)) + " procentenheter på 30 dagar" : "") + "." : "Ingen blankning över 0,1 % just nu.") + "</p>";
     var parts = [];
     if (ser && ser.length) {
       parts.push('<div class="chart-card"><div class="chart-title">Offentliga blankningspositioner <span>% av aktierna, 2 år</span></div>' + chart(function (node) {
@@ -6127,7 +6265,7 @@
     return need("insider-fi", function () {
       return getJSON("data/insider-fi.json").then(function (d) {
         var byIsin = {}, list = d.rows.map(function (r) {
-          var x = { filed: r[0], date: r[1], isin: r[2], who: r[3], role: r[4], buy: r[5] === "B", shares: r[6], price: r[7], cur: r[8], eur: r[9], url: r[10] };
+          var x = { filed: r[0], date: r[1], isin: r[2], who: personName(r[3]), role: r[4], buy: r[5] === "B", shares: r[6], price: r[7], cur: r[8], eur: r[9], url: r[10] };
           (byIsin[x.isin] = byIsin[x.isin] || []).push(x);
           return x;
         });
@@ -6163,21 +6301,21 @@
     if (!ok || !okW) return head + (failed("world-" + state.q) ? errorBlock() : loadingBlock("Laddar insynshandel…"));
     var I = state.fiIns, since30 = daysAgo(30), b30 = 0, s30 = 0, nb = 0, ns = 0;
     I.list.forEach(function (r) { if (r.date < since30) return; if (r.buy) { b30 += r.eur; nb++; } else { s30 += r.eur; ns++; } });
-    var html = head + '<p class="lead-figure"><b>' + int(nb) + (nb === 1 ? " köp" : " köp") + "</b> för " + bigEur(b30) + " och <b>" + int(ns) + (ns === 1 ? " försäljning" : " försäljningar") + "</b> för " + bigEur(s30) + " de senaste 30 dagarna.</p>";
-    var cols = function () {
+    var html = head + '<p class="lead-figure"><b>' + int(nb) + " köp" + "</b> för " + bigEur(b30) + " och <b>" + int(ns) + (ns === 1 ? " försäljning" : " försäljningar") + "</b> för " + bigEur(s30) + " de senaste 30 dagarna.</p>";
+    var cols = function (rows, top) {
       return [
         { key: "n", label: "Bolag och person", align: "l", cls: "name", cell: function (r) { return usNameCell(r.isin, esc(r.who) + " · " + esc(fiRole(r))); }, value: function (r) { return usName(r.isin); } },
         { key: "k", label: "Typ", align: "l", hideSm: true, cell: fiKind },
-        { key: "v", label: "Värde", cell: function (r) { return bigEur(r.eur); }, value: function (r) { return r.eur; } },
+        moneyCol("Värde", "euro", rows, function (r) { return r.eur; }, { top: top }),
         { key: "d", label: "Datum", cls: "muted", cell: function (r) { return '<a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(shortStamp(r.date)) + " ↗</a>"; }, value: function (r) { return r.date; } }
       ];
     };
     var buys = I.list.filter(function (r) { return r.buy; }), sells = I.list.filter(function (r) { return !r.buy; });
     html += '<section class="block section-gap"><div class="block-head"><h2>Senaste affärerna</h2><span class="note">Sedan ' + esc(dateText(I.from)) + "</span></div>" +
-      table("fiins-all", cols(), I.list, { sort: { col: "d", dir: -1 }, limit: 25, expand: true, csv: true }) + "</section>";
+      table("fiins-all", cols(I.list), I.list, { sort: { col: "d", dir: -1 }, limit: 25, expand: true, csv: true }) + "</section>";
     html += '<div class="grid-2 section-gap">' +
-      block("Största köpen", "", table("fiins-buys", cols(), buys, { sort: { col: "v", dir: -1 }, limit: 10, expand: true, empty: "Inga köp." })) +
-      block("Största försäljningarna", "", table("fiins-sells", cols(), sells, { sort: { col: "v", dir: -1 }, limit: 10, expand: true, empty: "Inga försäljningar." })) + "</div>";
+      block("Största köpen", "", table("fiins-buys", cols(buys, 10), buys, { sort: { col: "v", dir: -1 }, limit: 10, expand: true, empty: "Inga köp." })) +
+      block("Största försäljningarna", "", table("fiins-sells", cols(sells, 10), sells, { sort: { col: "v", dir: -1 }, limit: 10, expand: true, empty: "Inga försäljningar." })) + "</div>";
     html += '<p class="desc section-gap">' + FI_INS_INFO + " Bara affärer där delaffärerna summerar till anmälans totalbelopp och kursen stämmer med aktiens kurs tas med. " +
       "Danska och norska bolag bifogar anmälan som PDF i olika utformningar och visas inte. Källa: Nasdaq Helsingfors" + (I.complete ? "" : ", äldre anmälningar läses fortfarande in") + ".</p>";
     return html;
@@ -6192,9 +6330,9 @@
     var cols = [
       { key: "p", label: "Person", align: "l", cls: "name", cell: function (r) { return '<span class="nm-plain">' + esc(r.who) + '</span><span class="sub">' + esc(fiRole(r)) + '<span class="show-sm-i"> · ' + esc(shortStamp(r.date)) + "</span></span>"; } },
       { key: "k", label: "Typ", align: "l", cell: fiKind },
-      { key: "v", label: "Värde", cell: function (r) { return bigEur(r.eur); }, value: function (r) { return r.eur; } },
+      moneyCol("Värde", "euro", rows, function (r) { return r.eur; }),
       { key: "pr", label: "Kurs", hideSm: true, cls: "muted", cell: function (r) { return nf2.format(r.price) + " €"; } },
-      { key: "d", label: "Datum", hideSm: true, cell: function (r) { return '<a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + esc(r.date) + " ↗</a>"; } }
+      { key: "d", label: "Datum", hideSm: true, cell: function (r) { return '<a href="' + safeUrl(r.url) + '" target="_blank" rel="noopener">' + dayText(r.date) + " ↗</a>"; }, csv: function (r) { return r.date; } }
     ];
     return '<section class="block section-gap"><div class="block-head"><h2>Insynshandel</h2><span class="note">Senaste 90 dagarna: ' + (b ? "köpt " + bigEur(b) : "inga köp") + " · " + (s ? "sålt " + bigEur(s) : "inga sälj") + "</span></div>" +
       '<p class="desc">' + FI_INS_INFO + "</p>" + table("stock-fiins-" + isin, cols, rows, { static: true, limit: 10, expand: true }) +
@@ -6226,7 +6364,7 @@
             var a = { cc: cc, name: r[0], isin: r[1], pct: r[2], date: r[3], ch30: r[4], scope: c.scope };
             agg.push(a); byIsin[a.isin] = a;
           });
-          c.current.forEach(function (r) { (holdersOf[r[1]] = holdersOf[r[1]] || []).push({ holder: r[0], isin: r[1], pct: r[2], date: r[3] }); });
+          c.current.forEach(function (r) { (holdersOf[r[1]] = holdersOf[r[1]] || []).push({ holder: orgName(r[0]), isin: r[1], pct: r[2], date: r[3] }); });
         });
         state.nshorts = { built: d.built, countries: d.countries, agg: agg, byIsin: byIsin, holdersOf: holdersOf };
       });
@@ -6266,7 +6404,7 @@
       } },
       { key: "pct", label: "Blankat", cell: function (a) { return '<span class="short-pct">' + nf2.format(a.pct) + " %</span>"; }, value: function (a) { return a.pct; } },
       { key: "ch30", label: "Δ 30 dagar", hideSm: true, cell: function (a) { return pctCell(a.ch30, true); }, value: function (a) { return a.ch30; } },
-      { key: "own", label: "Svenska fonder äger", hideSm: true, cell: function (a) { var v = owned(a); return v ? bigSek(v) : '<span class="muted">–</span>'; }, value: owned },
+      { key: "own", label: "Svenska fonder äger (mkr)", hideSm: true, cell: function (a) { var v = owned(a); return v ? mkr(v) : '<span class="muted">–</span>'; }, value: owned },
       { key: "date", label: "Senast", hideSm: true, cls: "muted", cell: function (a) { return esc(shortStamp(a.date)); }, value: function (a) { return a.date; } }
     ];
     var rising = list.filter(function (a) { return a.ch30 != null && a.ch30 > 0; }).sort(function (a, b) { return b.ch30 - a.ch30; });
@@ -6304,7 +6442,7 @@
     }
     html += '<p class="desc section-gap">Källor: ' + Object.keys(NORDIC).filter(function (k) { return N.countries[k]; }).map(function (k) {
       return '<a href="' + safeUrl(N.countries[k].src) + '" target="_blank" rel="noopener">' + NORDIC_SRC[k] + " ↗</a>";
-    }).join(", ") + ". Hämtat " + esc(N.built) + ".</p>";
+    }).join(", ") + ". Hämtat " + dateText(N.built.slice(0, 10)) + ".</p>";
     return html;
   }
 
@@ -6321,7 +6459,7 @@
       html += table("stock-nshorts-" + isin, [
         { key: "h", label: "Blankare", align: "l", cls: "name", cell: function (c) { return '<span class="nm-plain">' + esc(c.holder) + "</span>"; } },
         { key: "p", label: "Position", cell: function (c) { return nf2.format(c.pct) + " %"; }, value: function (c) { return c.pct; } },
-        { key: "d", label: "Sedan", cls: "muted", cell: function (c) { return esc(c.date); } }
+        { key: "d", label: "Sedan", cls: "muted", cell: function (c) { return dayText(c.date); }, csv: function (c) { return c.date; } }
       ], hs, { sort: { col: "p", dir: -1 } });
     }
     return html + '<a class="more" href="#/blankning-norden">All blankning i Norden</a></section>';
@@ -6359,7 +6497,7 @@
   function needShortHistory() {
     return need("shortsHistory", function () {
       return getJSON("data/shorts-history.json").then(function (d) {
-        d.rows = d.rows.map(function (r) { return { date: r[0], holder: r[1], key: normHolder(r[1]), isin: r[2], pct: r[3] }; });
+        d.rows = d.rows.map(function (r) { return { date: r[0], holder: orgName(r[1]), key: normHolder(r[1]), isin: r[2], pct: r[3] }; });
         state.shortsHistory = d;
       });
     });
@@ -6406,7 +6544,7 @@
     var hasHist = needShortHistory();
     var hist = hasHist ? state.shortsHistory.rows.filter(function (r) { return r.key === key; }) : [];
     var name = now ? now.name : (hist[0] ? hist[0].holder : null);
-    if (!name && hasHist) return notFound("Blankaren finns inte i registret det senaste året.");
+    if (!name && hasHist) return notFound("Blankaren finns inte", "Ingen med det namnet finns i Finansinspektionens blankningsregister det senaste året.", "#/blankare", "Alla blankare");
     if (!name) return loadingBlock("Laddar historik…");
     document.title = name + " – Fondinsyn";
     var positions = now ? now.positions : [];
@@ -6430,7 +6568,7 @@
         { key: "s", label: "Aktie", align: "l", cls: "name", cell: function (p) { return shortStockCell(p.isin); } },
         { key: "p", label: "Position", cell: function (p) { return '<span class="short-pct">' + nf2.format(p.pct) + " %</span>"; }, value: function (p) { return p.pct; } },
         { key: "tot", label: "Totalt blankat", hideSm: true, cell: function (p) { var a = d.byIsin[p.isin]; return a ? nf2.format(a.pct) + " %" : "–"; } },
-        { key: "f", label: "Fondernas nettoköp " + quarterLabel(state.q), hideSm: true, cell: function (p) { var s = shortStock(p.isin); return s && s.netFlow != null ? '<span class="' + cls(s.flow) + '">' + mkr(s.flow, true) + " mkr</span>" : "–"; } },
+        { key: "f", label: "Fondernas nettoköp " + quarterLabel(state.q) + " (mkr)", hideSm: true, cell: function (p) { var s = shortStock(p.isin); return s && s.netFlow != null ? '<span class="' + cls(s.flow) + '">' + mkr(s.flow, true) + "</span>" : "–"; } },
         { key: "d", label: "Senast ändrad", cls: "muted", hideSm: true, cell: function (p) { return p.date; }, value: function (p) { return p.date; } }
       ], positions, { sort: { col: "p", dir: -1 }, empty: "Inga positioner på minst 0,5 % just nu." }) + "</section>";
 
@@ -6678,7 +6816,7 @@
     var stat = function (value, label) { return '<div><dt>' + label + '</dt><dd class="count">' + value + "</dd></div>"; };
     var head = '<header class="hero rep-hero"><div class="hero-text">' +
       '<div class="crumbs"><a href="/rapport/">Kvartalsrapporter</a> / ' + quarterLabel(state.q) + "</div>" +
-      '<div class="rep-tools"><div class="seg rep-market" role="group" aria-label="Rapport för">' + mbtn("se", "Svenska aktier") + mbtn("world", "Globala aktier") + "</div>" +
+      '<div class="rep-tools"><div class="seg rep-market" role="group" aria-label="Rapport för">' + mbtn("se", "Sverige") + mbtn("world", "Globalt") + "</div>" +
       (hasPdf(state.q, world) ? '<a class="rep-pdf" href="' + pdfHref(state.q, world) + '" target="_blank" rel="noopener">PDF</a>' : "") +
       // Sammanfattningen på engelska finns för svenska aktier (byggs av build-pages.ps1)
       (!world && !pdfMode ? '<a class="rep-pdf rep-lang" href="/en/report/' + reportSlug(state.q) + '/" hreflang="en" lang="en">In English</a>' : "") + "</div>" +
@@ -6879,13 +7017,13 @@
         return nameCell(companyHref(c.name), c.name, int(c.funds.length) + " fonder · " + bigSek(c.aum));
       } },
       { key: "n", label: "Fonder", hideSm: true, cell: function (c) { return int(c.funds.length); }, value: function (c) { return c.funds.length; } },
-      { key: "aum", label: "Förmögenhet", cell: function (c) { return bigSek(c.aum); }, value: function (c) { return c.aum; } },
+      { key: "aum", label: "Förmögenhet (mkr)", cell: function (c) { return mkr(c.aum); }, value: function (c) { return c.aum; } },
       { key: "fee", label: "Snittavgift", hideSm: true, cell: function (c) { return c.fee == null ? "–" : nf2.format(c.fee) + " %"; }, value: function (c) { return c.fee; } },
       { key: "closet", label: "Indexnära", hideSm: true, cell: function (c) { return c.closet ? '<span class="label warn">' + c.closet + "</span>" : "–"; }, value: function (c) { return c.closet; } },
-      { key: "net", label: "Nettoköp " + (state.market === "se" ? "sv." : "utl.") + " aktier", cell: function (c) { return c.hasNet ? '<span class="' + cls(c.net) + '">' + bigSek(c.net, true) + "</span>" : "–"; },
+      { key: "net", label: "Nettoköp " + (state.market === "se" ? "sv." : "utl.") + " aktier" + " (mkr)", cell: function (c) { return c.hasNet ? '<span class="' + cls(c.net) + '">' + mkr(c.net, true) + "</span>" : "–"; },
         value: function (c) { return c.hasNet ? c.net : null; } }
     ];
-    return '<div class="page-head"><div class="crumbs"><a href="#/fonder">Fonder</a> / Fondbolag</div><h1>Fondbolag</h1><p class="meta lead">' +
+    return '<div class="page-head"><h1>Fondbolag</h1><p class="meta lead">' +
       int(list.length) + " fondbolag med svenska värdepappersfonder, " + quarterLabel(state.q) + ". " +
       'Snittavgiften är viktad efter fondernas storlek. <a href="#/ordlista/indexnara">Vad betyder indexnära?</a></p></div>' +
       table("companies-" + state.market, cols, list, { csv: true, sort: { col: "aum", dir: -1 } });
@@ -6895,7 +7033,7 @@
     var ds = marketDs();
     if (!ds) return failed("world-" + state.q) ? errorBlock() : loadingBlock("Laddar…");
     var c = companies(ds).filter(function (x) { return x.name === name; })[0];
-    if (!c) return notFound("Fondbolaget finns inte i " + quarterLabel(state.q) + ".");
+    if (!c) return notFound("Fondbolaget finns inte", "Fondbolaget rapporterade inga innehav för " + quarterLabel(state.q) + ". Det kan ha slagits ihop eller bytt namn.", "#/fondbolag", "Alla fondbolag");
     document.title = c.name + " – Fondinsyn";
 
     // Bolagets samlade affärer per aktie
@@ -6928,7 +7066,7 @@
         return nameCell(fundHref(f), f.name, bigSek(f.aum) + " · " + feeText(f)) +
           (cat === "closet" ? ' <span class="label warn hide-sm">Indexnära</span>' : cat === "index" && !/index/i.test(f.name) ? ' <span class="label hide-sm">Index</span>' : "");
       } },
-      { key: "aum", label: "Förmögenhet", hideSm: true, cell: function (f) { return bigSek(f.aum); }, value: function (f) { return f.aum; } },
+      { key: "aum", label: "Förmögenhet (mkr)", hideSm: true, cell: function (f) { return mkr(f.aum); }, value: function (f) { return f.aum; } },
       { key: "fee", label: "Avgift", hideSm: true, cell: function (f) { return feeText(f); }, value: function (f) { return f.feeMax; } },
       { key: "ar", label: "Aktiv risk", hideSm: true, cell: function (f) { return pctPlain(f.ar); }, value: function (f) { return f.ar; } },
       { key: "net", label: "Netto (mkr)", cell: function (f) { var m = ds.fundById[f.id]; return m && m.both ? '<span class="' + cls(m.bought + m.sold) + '">' + mkr(m.bought + m.sold, true) + "</span>" : "–"; },
@@ -6973,63 +7111,81 @@
     var term = terms.filter(function (t) { return t[0] === slug; })[0];
     if (term) document.title = term[1] + " – vad betyder det? – Fondinsyn";
     var html = '<div class="page-head"><h1>Vanliga frågor och ordlista</h1><p class="meta lead">Svar på vanliga frågor och förklaringar av begreppen på Fondinsyn.</p></div>' +
-      '<div class="faq">' + FAQ.map(function (q) {
+      '<section class="block"><div class="block-head"><h2>Vanliga frågor</h2></div><div class="faq">' + FAQ.map(function (q) {
         return "<details><summary>" + esc(q[0]) + "</summary><p>" + esc(q[1]) + "</p></details>";
-      }).join("") + "</div>" +
-      '<h2 class="section-title">Ordlista</h2>' +
-      '<div class="glossary-index">' + terms.map(function (t) { return '<a href="#/ordlista/' + t[0] + '">' + esc(t[1]) + "</a>"; }).join("") + "</div>" +
+      }).join("") + "</div></section>" +
+      '<section class="block section-gap"><div class="block-head"><h2>Ordlista</h2><span class="note">' + terms.length + " begrepp</span></div>" +
       '<dl class="glossary">' + terms.map(function (t) {
         return '<div class="g-item' + (t[0] === slug ? " g-active" : "") + '" id="term-' + t[0] + '"><dt>' + esc(t[1]) + "</dt><dd>" + esc(t[2]) + ' <a href="/ordlista/' + t[0] + '/">Exempel ur datan</a></dd></div>';
-      }).join("") + "</dl>";
+      }).join("") + "</dl></section>";
     if (slug) setTimeout(function () { var el = $("term-" + slug); if (el) el.scrollIntoView({ block: "center" }); }, 0);
     return html;
   }
 
   // ---------- Om och kontakt ----------
 
+  // Vad som visas, var det kommer från och hur ofta det uppdateras. Används på Om datan och i metodrapporten.
+  var SOURCES = [
+    ["Fondernas innehav, avgifter, kassa och räntepapper", "Finansinspektionen, fondinnehav per kvartal", "Varje kvartal"],
+    ["Insynshandel i Sverige", "Finansinspektionens insynsregister", "Varje dag"],
+    ["Blankning i Sverige", "Finansinspektionens blankningsregister", "Varje dag"],
+    ["Stora ägare i svenska bolag", "Finansinspektionens flaggningsregister", "Varje dag"],
+    ["Uppköp", "Finansinspektionens prospektregister och bolagens pressmeddelanden", "Varje dag"],
+    ["Bolagens rapporter, nyheter, återköp och nyemissioner", "Bolagens pressmeddelanden på MFN och deras årsredovisningar", "Varje dag"],
+    ["Vem som äger börsen", "SCB:s aktieägarstatistik och Euroclear Sweden", "När ny statistik kommer"],
+    ["Antal aktier i bolagen", "Nasdaq", "Varje månad"],
+    ["Indexändringar", "Nasdaqs besked om OMXS30 och OMX Stockholm Benchmark", "Två gånger om året"],
+    ["Insynshandel, stora ägare och storförvaltare i USA", "SEC (Form 4, Schedule 13D och 13G, 13F)", "Varje dag, 13F varje kvartal"],
+    ["Blankning i Norge, Danmark och Finland", "Finanstilsynet i Norge och Danmark, Finanssivalvonta i Finland", "Varje dag"],
+    ["Insynshandel i Finland", "Bolagens anmälningar på Nasdaq Helsingfors", "Varje dag"],
+    ["Fondernas avkastning och risk", "Pensionsmyndigheten", "Varje vecka"],
+    ["Fondsparandet", "Fondbolagens förening", "Varje månad"],
+    ["Marknadsräntor och kronans kurs", "Riksbanken", "Varje dag"],
+    ["Inflationen och statsskulden", "SCB", "Varje månad"],
+    ["Statens auktioner och statslåneräntan", "Riksgälden", "När nytt publiceras"]
+  ];
+  function sourcesTable() {
+    return '<table class="md-table md-stack"><thead><tr><th class="l" scope="col">Vad du ser</th><th class="l" scope="col">Källa</th><th class="l" scope="col">Uppdateras</th></tr></thead><tbody>' +
+      SOURCES.map(function (r) { return '<tr><td class="l">' + r[0] + '</td><td class="l">' + r[1] + '</td><td class="l">' + r[2] + "</td></tr>"; }).join("") + "</tbody></table>";
+  }
+
   function viewAbout() {
     document.title = "Om datan – Fondinsyn";
     var m = quarterData().meta;
-    return '<div class="page-head"><h1>Om datan</h1></div><div class="prose">' +
-      "<p>Svenska fondbolag rapporterar varje kvartal sina fonders innehav till Finansinspektionen, som publicerar uppgifterna öppet. Fondinsyn jämför kvartalen och visar vilka aktier fonderna har köpt och sålt.</p>" +
-      "<h2>Så räknas det</h2><ul>" +
-      "<li><b>Nettoköp</b> är förändringen i antal aktier multiplicerad med kursen vid det senaste kvartalsslutet. Kursrörelser påverkar alltså inte siffran.</li>" +
-      "<li>Förändringar räknas bara för fonder som rapporterat <b>båda</b> kvartalen.</li>" +
-      "<li>Aktier som ingen fond ägde förra kvartalet, eller som ingen fond äger längre, redovisas separat. Det beror nästan alltid på noteringar, avknoppningar, uppköp eller byte av aktieslag.</li>" +
-      "<li>Vid aktiesplit justeras förra kvartalets antal. Splitten känns igen på att fondernas antal aktier ändrats med samma kvot samtidigt som kursen rört sig lika mycket åt andra hållet.</li>" +
-      "<li>Indexfonder identifieras på namnet. Deras affärer speglar oftast in- och utflöden i fonden snarare än aktiva beslut.</li>" +
-      "<li><b>Köpsviter</b> räknas på historiken sedan 2018. Kvartal med nettoköp under 0,5 mkr räknas inte.</li>" +
-      "<li>Globala aktier (aktier noterade utanför Sverige) visas om svenska fonder sammanlagt äger minst 20 mkr.</li>" +
-      '<li><b>Räntepapper</b> (obligationer och certifikat) och <b>fondandelar</b> visas på fondsidan och under <a href="#/rantor">Räntor</a>. Emittenten läses ur värdepapperets namn, ' +
-      "och papper som förfallit räknas inte som sålda. Marknadsräntorna kommer från Riksbanken.</li></ul>" +
-      '<p class="desc">Fondinsyn räknar antalet besök med GoatCounter, som inte använder kakor och inte sparar några personuppgifter.</p>' +
-      "<h2>Uppdatering</h2><p>Allt hämtas automatiskt tre gånger om dagen, morgon, mitt på dagen och kväll. Insynshandel och blankning ändras dagligen, fondsparandet varje månad och fondinnehaven en gång per kvartal. Finansinspektionen publicerar kvartalets innehav ungefär tolv veckor efter kvartalsslut, utan fast datum. FI publicerar ibland om äldre kvartal med rättelser, och de hämtas också automatiskt. Alla detaljer finns i <a href='#/metod'>metodrapporten</a>.</p>" +
-      (m && m.src ? "<p>Källfiler för " + quarterLabel(state.q) + ": <code>" + esc(m.src[0]) + "</code> och <code>" + esc(m.src[1]) + "</code>.</p>" : "") +
-      '<h2>Källa</h2><p><a href="https://www.fi.se/sv/vara-register/fondinnehav/fondinnehav-per-kvartal/" target="_blank" rel="noopener">Finansinspektionen – Fondinnehav per kvartal</a></p>' +
-      "<p>Stora ägare kommer från Finansinspektionens flaggningsregister, ägarna till börsbolagen från SCB:s aktieägarstatistik och antalet aktieägare per bolag från Euroclear Swedens kvartalsstatistik. " +
-      '<a href="#/flaggningar">Stora ägare</a> · <a href="#/agare">Vem äger börsen?</a></p>' +
-      "<p>Insynshandeln och storförvaltarnas innehav i amerikanska aktier kommer från SEC (Form 4 och 13F), statsskulden från SCB och Riksgälden, och statens auktioner och statslåneräntan från Riksgälden. " +
-      '<a href="#/insyn-usa">Insynshandel i USA</a> · <a href="#/storforvaltare">Storförvaltarna</a></p>' +
-      "<p>Stora ägare i amerikanska bolag kommer från anmälningarna till SEC (Schedule 13D och 13G), inflationen från SCB och kronans kurs från Riksbanken. " +
-      '<a href="#/flaggningar-usa">Stora ägare i USA</a> · <a href="#/rantor">Inflationen och kronan</a></p>' +
-      "<p>Blankningen i Norge, Danmark och Finland kommer från tillsynsmyndigheternas register (Finanstilsynet i Norge och Danmark, Finanssivalvonta i Finland), och insynshandeln i Finland från bolagens anmälningar på Nasdaq Helsingfors. " +
-      '<a href="#/blankning-norden">Blankning i Norden</a> · <a href="#/insyn-finland">Insynshandel i Finland</a></p>' +
-      "<p>Fondernas kassa räknas ur fondernas likvida medel i Finansinspektionens kvartalsdata, och indexändringarna kommer från Nasdaqs besked om halvårsöversynerna av OMXS30 och OMX Stockholm Benchmark. " +
-      '<a href="#/kassa">Fondernas kassa</a> · <a href="#/indexandringar">Indexändringar</a></p>' +
-      "<p>Informationen på sidan är inte investeringsrådgivning.</p></div>";
+    return '<div class="page-head"><h1>Om datan</h1><p class="meta lead">Svenska fondbolag rapporterar varje kvartal sina fonders innehav till Finansinspektionen, som publicerar uppgifterna öppet. ' +
+      "Fondinsyn jämför kvartalen och visar vilka aktier fonderna har köpt och sålt.</p></div>" +
+      '<section class="block"><div class="block-head"><h2>Så räknas det</h2><a class="note" href="#/metod">Hela metodrapporten</a></div><dl class="facts">' +
+      [["Nettoköp", "Förändringen i antal aktier gånger kursen vid det senaste kvartalsslutet. Kursrörelser påverkar alltså inte siffran."],
+       ["Vilka fonder", "Förändringar räknas bara för fonder som rapporterat båda kvartalen."],
+       ["Nya och borttagna aktier", "Aktier som ingen fond ägde förra kvartalet, eller som ingen äger längre, redovisas för sig. Det beror nästan alltid på noteringar, avknoppningar, uppköp eller byte av aktieslag."],
+       ["Aktiesplittar", "Förra kvartalets antal justeras. Splitten känns igen på att fondernas antal aktier ändrats med samma kvot samtidigt som kursen rört sig lika mycket åt andra hållet."],
+       ["Indexfonder", "Känns igen på namnet. Deras affärer speglar oftast in- och utflöden i fonden snarare än aktiva beslut, så de går att räkna bort."],
+       ["Köp flera kvartal i rad", "Räknas på historiken sedan 2018. Kvartal med nettoköp under 0,5 mkr räknas inte."],
+       ["Globala aktier", "Aktier noterade utanför Sverige visas om svenska fonder tillsammans äger minst 20 mkr."],
+       ["Räntepapper", 'Obligationer och certifikat visas på fondsidan och under <a href="#/rantor">Makro</a>. Emittenten läses ur värdepapperets namn, och papper som förfallit räknas inte som sålda.']]
+        .map(function (x) { return "<div><dt>" + x[0] + "</dt><dd>" + x[1] + "</dd></div>"; }).join("") + "</dl></section>" +
+      '<section class="block section-gap"><div class="block-head"><h2>Källor</h2></div>' + sourcesTable() +
+      '<p class="desc after">Allt hämtas automatiskt tre gånger om dagen. Finansinspektionen publicerar kvartalets innehav ungefär tolv veckor efter kvartalsslutet, utan fast datum, och publicerar ibland om äldre kvartal med rättelser. ' +
+      (m && m.src ? "Källfiler för " + quarterLabel(state.q) + ": <code>" + esc(m.src[0]) + "</code> och <code>" + esc(m.src[1]) + "</code>, från " +
+        '<a href="https://www.fi.se/sv/vara-register/fondinnehav/fondinnehav-per-kvartal/" target="_blank" rel="noopener">Finansinspektionen ↗</a>.' : "") + "</p></section>" +
+      '<section class="block section-gap"><div class="block-head"><h2>Bra att veta</h2></div><div class="prose">' +
+      "<p>Informationen på sidan är inte investeringsrådgivning.</p>" +
+      "<p>Fondinsyn räknar antalet besök med GoatCounter, som inte använder kakor och inte sparar några personuppgifter. " +
+      '<a href="/integritet/">Integritet och villkor</a></p>' +
+      '<p>Har du hittat ett fel i datan? <a href="#/kontakt">Hör av dig</a></p></div></section>';
   }
 
   // Okända adresser (och 404.html) får en egen sida med vägar vidare i stället för översikten
   function viewNotFound() {
     document.title = "Sidan finns inte – Fondinsyn";
     return '<div class="page-head" data-notfound><h1>Sidan finns inte</h1><p class="meta lead">Adressen kan vara felstavad, eller så har aktien eller fonden bytt namn. ' +
-      "Sök efter den i sökrutan överst, eller börja här:</p></div>" + quickLinks(marketDs() || quarterData().se);
+      "Sök efter den, eller börja om från en av avdelningarna.</p>" +
+      '<div class="actions-row nf-actions"><button type="button" class="btn btn-primary" data-open-search>Sök</button><a class="btn" href="#/">Till översikten</a></div></div>' + quickLinks(marketDs() || quarterData().se);
   }
 
   function viewContact() {
     document.title = "Kontakt – Fondinsyn";
-    return '<div class="page-head"><h1>Kontakt</h1></div><div class="prose">' +
-      "<p>Har du frågor, hittat ett fel i datan eller idéer på vad som borde finnas på sajten? Hör gärna av dig.</p>" +
+    return '<div class="page-head"><h1>Kontakt</h1><p class="meta lead">Har du frågor, hittat ett fel i datan eller idéer på vad som borde finnas på sajten? Hör gärna av dig.</p></div><div class="prose">' +
       '<div class="contact-card"><span class="contact-label">E-post</span>' +
       '<a class="contact-mail" href="mailto:' + CONTACT + '">' + CONTACT + "</a>" +
       '<button type="button" class="btn" id="copyMail">Kopiera</button></div>' +
@@ -7157,9 +7313,9 @@
   }
 
   function viewRates() {
-    document.title = "Räntor och räntefonder – Fondinsyn";
-    var head = '<div class="page-head"><h1>Räntor</h1><p class="meta lead">Marknadsräntorna från Riksbanken och vad svenska fonder äger för räntepapper: ' +
-      "statsobligationer, bostadsobligationer, bankers och företags obligationer. Fondernas innehav kommer från Finansinspektionen varje kvartal.</p></div>";
+    document.title = "Makro: räntorna, inflationen och kronan – Fondinsyn";
+    var head = '<div class="page-head"><h1>Makro</h1><p class="meta lead">Marknadsräntorna, inflationen, kronan och statens lån, ' +
+      "och vilka räntepapper svenska fonder äger, köper och säljer.</p></div>";
     var hasMarket = needMarketRates(), hasRates = needRates();
     var html = head;
     // Nyckeltal
@@ -7304,15 +7460,15 @@
 
   function viewIssuer(key) {
     var hasRates = needRates();
-    if (!hasRates) return failed("rates-" + state.q) ? notFound("Räntedata saknas för " + quarterLabel(state.q) + ".") : loadingBlock();
+    if (!hasRates) return failed("rates-" + state.q) ? notFound("Räntedata saknas", "Fondernas räntepapper finns inte för " + quarterLabel(state.q) + ". Välj ett annat kvartal överst.", "#/rantor", "Till räntorna") : loadingBlock();
     var r = ratesData(), i = r.byKey[key];
-    if (!i) return notFound("Emittenten finns inte bland fondernas räntepapper " + quarterLabel(state.q) + ".");
+    if (!i) return notFound("Emittenten finns inte", "Ingen svensk fond ägde räntepapper från emittenten " + quarterLabel(state.q) + ".", "#/rantor", "Till räntorna");
     document.title = i.name + " – obligationer som fonderna äger – Fondinsyn";
     var Q = quarterLabel(state.q), P = quarterLabel(r.meta.prevId);
     var metaParts = [CAT_LABEL[i.cat]];
     if (i.sector) metaParts.push(i.sector);
     if (i.country) metaParts.push(countryName(i.country));
-    var html = '<div class="page-head"><div class="crumbs"><a href="#/rantor">Räntor</a> / ' + esc(i.name) + '</div><div class="title-row"><div class="title-main">' + avatar(i.name) +
+    var html = '<div class="page-head"><div class="crumbs"><a href="#/rantor">Makro</a> / ' + esc(i.name) + '</div><div class="title-row"><div class="title-main">' + avatar(i.name) +
       "<h1>" + esc(i.name) + '</h1></div></div><p class="meta">' + metaParts.map(esc).join(" · ") + "</p></div>";
     html += '<dl class="figures">' + fig("Fondernas innehav", bigSek(i.v2), Q) +
       fig("Nettoköp", '<span class="' + cls(i.flow) + '">' + bigSek(i.flow, true) + "</span>", "sedan " + P) +
@@ -7480,7 +7636,7 @@
 
   // Kvartalsrapporten har egna flikar för marknaden
   var MARKET_PAGES = { oversikt: 1, aktier: 1, fonder: 1, fondbolag: 1 };
-  var NO_SUBBAR = { kassa: 1, indexandringar: 1, "blankning-norden": 1, "insyn-finland": 1, flaggningar: 1, "flaggningar-usa": 1, agare: 1, storforvaltare: 1, "insyn-usa": 1, risk: 1, insyn: 1, blankning: 1, blankare: 1, uppkop: 1, sparande: 1, rantor: 1, emittent: 1, om: 1, metod: 1, ordlista: 1, kontakt: 1, finnsinte: 1, data: 1, integritet: 1 };
+  var NO_SUBBAR = { aterkop: 1, emissioner: 1, reaktioner: 1, bolagsrapporter: 1, forvaltare: 1, avgifter: 1, jamfor: 1, portfolj: 1, fond: 1, kassa: 1, indexandringar: 1, "blankning-norden": 1, "insyn-finland": 1, flaggningar: 1, "flaggningar-usa": 1, agare: 1, storforvaltare: 1, "insyn-usa": 1, risk: 1, insyn: 1, blankning: 1, blankare: 1, uppkop: 1, sparande: 1, rantor: 1, emittent: 1, om: 1, metod: 1, ordlista: 1, kontakt: 1, finnsinte: 1, data: 1, integritet: 1 };
   // #/fonder/rantefonder öppnar fondlistan filtrerad på en fondtyp
   var FUND_TYPE_SLUGS = { aktiefonder: "equity", rantefonder: "rante", blandfonder: "bland", fondandelsfonder: "fof", indexfonder: "index" };
 
@@ -7555,7 +7711,7 @@
       case "oversikt": html = viewOverview(); break;
       default: html = viewNotFound();
     }
-    if (html !== null) app.innerHTML = html;
+    if (html !== null) app.innerHTML = keepUnits(html);
     // Mjuk övergång när man byter sida, men inte när samma sida ritas om efter att mer data laddats
     var routeKey = r.page + "/" + r.arg + "/" + r.arg2;
     if (html !== null && routeKey !== lastRouteKey && lastRouteKey !== "") {
@@ -7569,7 +7725,8 @@
     app.querySelectorAll(".crumbs").forEach(function (c) {
       if (c.innerHTML.indexOf(" / ") >= 0) c.innerHTML = c.innerHTML.split(" / ").join('<span class="crumb-sep" aria-hidden="true"></span>');
     });
-    if (pageTitle && !location.hash) document.title = pageTitle;
+    // Samma form på alla sidors titlar som i de fasta sidorna: "Sidan | Fondinsyn"
+    document.title = pageTitle && !location.hash ? pageTitle : document.title.replace(/ – Fondinsyn$/, " | Fondinsyn");
     if (r.page === "aktier") renderStockTable();
     if (r.page === "fonder") renderFundTable();
     if (r.page === "rantor") renderIssuerTable();
@@ -7611,14 +7768,6 @@
     $("moreBtn").classList.toggle("active", inMenu && !document.querySelector('.mainnav [aria-current="page"]'));
     $("moreBtnM").classList.toggle("active", inMenu && !document.querySelector('.tabbar [aria-current="page"]'));
     document.body.setAttribute("data-page", r.page || "oversikt");
-    // Sidor utan brödsmulor och utan flikar får menygruppens namn ovanför rubriken
-    var ph = app.querySelector(".page-head");
-    if (ph && !onList && !ph.querySelector(".crumbs, .kicker")) {
-      // Rubriken närmast ovanför sidan i menyn (en spalt kan ha två grupper)
-      var gh = document.querySelector('#moreMenu a[aria-current="page"]');
-      while (gh && gh.tagName !== "H2") gh = gh.previousElementSibling;
-      if (gh) ph.insertAdjacentHTML("afterbegin", '<p class="kicker">' + esc(gh.textContent) + "</p>");
-    }
     $("marketSwitch").hidden = !MARKET_PAGES[r.page];
     syncWatchCount();
     if (r.page === "bevakning") $("watchBtn").setAttribute("aria-current", "page"); else $("watchBtn").removeAttribute("aria-current");
@@ -7635,9 +7784,9 @@
 
   // Aktiesidan är lång: en rad med genvägar till avsnitten under nyckeltalen, som följer med när man scrollar
   // och markerar avsnittet man är i. Bara avsnitt som finns på sidan tas med.
-  var jumpObserver = null;
+  var jumpScroll = null;
   function jumpNav(page) {
-    if (jumpObserver) { jumpObserver.disconnect(); jumpObserver = null; }
+    if (jumpScroll) { window.removeEventListener("scroll", jumpScroll); jumpScroll = null; }
     if (page !== "aktie" || pdfMode) return;
     var head = function (sel, re) {
       var el = Array.prototype.filter.call(app.querySelectorAll(sel), function (h) { return re.test(h.textContent); })[0];
@@ -7678,18 +7827,25 @@
     };
     if (!nav.hasAttribute("data-edge")) { nav.setAttribute("data-edge", ""); nav.addEventListener("scroll", edge, { passive: true }); window.addEventListener("resize", edge); }
     edge();
-    if (!("IntersectionObserver" in window)) return;
-    jumpObserver = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (!en.isIntersecting) return;
-        Array.prototype.forEach.call(nav.querySelectorAll("a"), function (a) {
-          var on = a.getAttribute("data-jump") === en.target.id;
-          a.classList.toggle("on", on);
-          if (on && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: a.offsetLeft - 16, behavior: reduceMotion ? "auto" : "smooth" });
-        });
+    // Markerar avsnittet vars rubrik senast passerat under menyn, och ingenting förrän man nått det första
+    var marked = null, queued = false;
+    var mark = function () {
+      queued = false;
+      var cur = null, best = -Infinity;
+      items.forEach(function (x) { var t = x[1].getBoundingClientRect().top; if (t <= 170 && t > best) { best = t; cur = x[1].id; } });
+      if (cur === marked) return;
+      marked = cur;
+      if (!cur && nav.scrollLeft) nav.scrollLeft = 0;
+      Array.prototype.forEach.call(nav.querySelectorAll("a"), function (a) {
+        var on = a.getAttribute("data-jump") === cur;
+        a.classList.toggle("on", on);
+        if (on) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+        if (on && nav.scrollWidth > nav.clientWidth) nav.scrollTo({ left: a.offsetLeft - 16, behavior: reduceMotion ? "auto" : "smooth" });
       });
-    }, { rootMargin: "-140px 0px -60% 0px" });
-    items.forEach(function (x) { jumpObserver.observe(x[1]); });
+    };
+    jumpScroll = function () { if (!queued) { queued = true; requestAnimationFrame(mark); } };
+    window.addEventListener("scroll", jumpScroll, { passive: true });
+    mark();
   }
 
   // ---------- Rörelse ----------
@@ -7835,7 +7991,7 @@
     if (!ds) { $("summary").innerHTML = head; return; }
     var t = ds.totals;
     $("summary").innerHTML = head + " · <b>" + int(t.funds) + "</b> fonder" + (state.excludeIndex ? ' <span class="filter-on">utan indexfonder</span>' : "") +
-      '<span class="hide-sm"> · <b>' + int(t.held) + "</b> " + marketWord() + " aktier</span> · Nettoköp <b class=\"" +
+      '<span class="sum-held"> · <b>' + int(t.held) + "</b> " + marketWord() + " aktier</span> · Nettoköp <b class=\"" +
       cls(t.buy + t.sell) + "\">" + bigSek(t.buy + t.sell, true) + "</b>";
     footerStamp();
     document.querySelectorAll("[data-market]").forEach(function (b) {
@@ -8011,6 +8167,7 @@
     }
     // Sök
     if (e.target.closest("#moreBtn, #moreBtnM")) { toggleMore(); return; }
+    if (e.target.closest("[data-reload]")) { location.reload(); return; }
     if (e.target.closest("[data-open-search]")) { toggleMore(false); openSearch(); return; }
     if (moreOpen() && !e.target.closest("#moreMenu")) toggleMore(false);
     if (e.target.closest("#searchBtn, #searchBtnT")) { openSearch(); return; }
