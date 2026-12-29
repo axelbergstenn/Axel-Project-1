@@ -871,7 +871,7 @@
 
   var RATE_SHORT = { SECBREPOEFF: "Styrränta", SEGVB10YC: "Statsobl. 10 år", SEMB5YCACOMB: "Bostadsobl. 5 år", SEGVB2YC: "Statsobl. 2 år" };
   // Bolagsnamn utan "AB" och "(publ)" i korta listor
-  function shortCo(n) { return prettyName(n).replace(/\s*\(publ\)\s*$/i, "").replace(/\s+AB$/, ""); }
+  function shortCo(n) { return prettyName(n).replace(/\s*\(publ\.?\)\s*$/i, "").replace(/\s+AB$/, ""); }
   function ratePp(v) { return v == null ? "" : Math.abs(v) < 0.005 ? "oförändrad" : signed(nf2.format(v), v) + " p.e."; }
   // Riksbankens beslut som inte börjat gälla än ({rate, from, date, url}), annars null
   function policyNext(n, now) {
@@ -4694,6 +4694,19 @@
     return '<datalist id="fundNames">' + fundList().slice().sort(function (a, b) { return a.name.localeCompare(b.name, "sv"); })
       .map(function (f) { return '<option value="' + esc(f.name) + '"></option>'; }).join("") + "</datalist>";
   }
+  // Felbesked i ett formulär: texten läses upp, fältet markeras och får fokus
+  function formError(msgId, fieldId, text) {
+    var field = $(fieldId);
+    field.closest("form").querySelectorAll("[aria-invalid]").forEach(function (x) { x.removeAttribute("aria-invalid"); });
+    $(msgId).textContent = text;
+    field.setAttribute("aria-invalid", "true");
+    field.setAttribute("aria-describedby", msgId);
+    field.focus();
+  }
+  function missingFund(fieldId, emptyText) {
+    var v = $(fieldId).value.trim();
+    return v ? "Hittar ingen fond som heter ”" + v + "”. Välj en i listan." : emptyText;
+  }
   function fundByName(name) {
     var n = String(name || "").trim().toLowerCase(), list = fundList();
     for (var i = 0; i < list.length; i++) if (list[i].name.toLowerCase() === n) return list[i];
@@ -4886,7 +4899,7 @@
     if (!shared) fundCols.push({ key: "rm", label: "", cell: function (r) { return '<button type="button" class="icon-btn" data-pf-remove="' + esc(r.x.id) + '" aria-label="Ta bort ' + esc(r.fi.name) + '">✕</button>'; } });
 
     var holdCols = [
-      { key: "name", label: "Aktie", align: "l", cls: "name", cell: function (e) { return nameCell(stockHref(e.s), e.s.name, kr(e.kr) + " · via " + esc(e.via.join(", "))); } },
+      { key: "name", label: "Aktie", align: "l", cls: "name", cell: function (e) { return nameCell(stockHref(e.s), e.s.name, "via " + esc(e.via.join(", "))); } },
       { key: "kr", label: "Belopp", cell: function (e) { return kr(e.kr); } },
       { key: "p", label: "Andel", cell: function (e) { return nf1.format(e.kr / total * 100) + " %"; } },
       { key: "via", label: "Via", align: "l", cls: "muted", hideSm: true, cell: function (e) { return esc(e.via.join(", ")); } }
@@ -8129,9 +8142,10 @@
     if (shareEl) { shareLink(shareEl); return; }
     if (e.target.id === "copyMail") {
       var btn = e.target;
-      var done = function () { btn.textContent = "Kopierad"; setTimeout(function () { btn.textContent = "Kopiera"; }, 2000); };
-      if (navigator.clipboard) navigator.clipboard.writeText(CONTACT).then(done, function () { selectText(btn.previousElementSibling); });
-      else selectText(btn.previousElementSibling);
+      var say = function (t) { btn.textContent = t; setTimeout(function () { btn.textContent = "Kopiera"; }, 2500); };
+      // Nekar webbläsaren kopieringen markeras adressen, så att den går att kopiera själv
+      var pick = function () { selectText(btn.previousElementSibling); say("Adressen är markerad"); };
+      if (navigator.clipboard) navigator.clipboard.writeText(CONTACT).then(function () { say("Kopierad"); }, pick); else pick();
       return;
     }
     var csv = e.target.closest("[data-csv]");
@@ -8280,8 +8294,8 @@
     if (e.target.id === "pfForm") {
       e.preventDefault();
       var f = fundByName($("pfFund").value), amount = parseFloat(String($("pfAmount").value).replace(",", "."));
-      if (!f) { $("pfMsg").textContent = "Välj en fond i listan."; $("pfFund").focus(); return; }
-      if (!(amount > 0)) { $("pfMsg").textContent = "Fyll i hur många kronor du har i fonden."; $("pfAmount").focus(); return; }
+      if (!f) return formError("pfMsg", "pfFund", missingFund("pfFund", "Välj en fond i listan."));
+      if (!(amount > 0)) return formError("pfMsg", "pfAmount", "Fyll i hur många kronor du har i fonden.");
       addToPortfolio(f.id, amount);
       render();
       if ($("pfFund")) $("pfFund").focus();
@@ -8289,7 +8303,9 @@
     if (e.target.id === "cmpForm") {
       e.preventDefault();
       var A = fundByName($("cmpA").value), B = fundByName($("cmpB").value);
-      if (!A || !B) { $("cmpMsg").textContent = "Välj två fonder i listan."; return; }
+      if (!A) return formError("cmpMsg", "cmpA", missingFund("cmpA", "Välj två fonder i listan."));
+      if (!B) return formError("cmpMsg", "cmpB", missingFund("cmpB", "Välj en andra fond i listan."));
+      if (A.id === B.id) return formError("cmpMsg", "cmpB", "Välj två olika fonder.");
       location.hash = "#/jamfor/" + encodeURIComponent(A.id) + "/" + encodeURIComponent(B.id);
     }
   });
@@ -8307,6 +8323,12 @@
   });
 
   document.addEventListener("input", function (e) {
+    // Felbeskedet försvinner när man börjar rätta fältet
+    if (e.target.getAttribute("aria-invalid")) {
+      e.target.removeAttribute("aria-invalid");
+      var fm = $(e.target.getAttribute("aria-describedby"));
+      if (fm) fm.textContent = "";
+    }
     if (e.target.id === "searchInput") { runSearch(); return; }
     if (e.target.id === "stockSearch") { stockFilter.q = e.target.value; renderStockTable(); }
     if (e.target.id === "fundSearch") { fundFilter.q = e.target.value; renderFundTable(); }

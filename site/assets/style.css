@@ -657,6 +657,8 @@ a.btn { color: var(--fg); }
 .star.on svg { fill: var(--star-fill); stroke: var(--star-line); transform: scale(1.12); }
 .btn:active, .star:active, .theme-btn:active, .search-btn:active { transform: scale(0.96); transition-duration: 0.06s; }
 .form-msg { font-size: var(--fs-ui); color: var(--neg); }
+.form-msg:not(:empty) { flex-basis: 100%; }
+.input[aria-invalid="true"] { border-color: var(--neg); }
 
 /* ---------- Kort och rutor ---------- */
 
@@ -1588,7 +1590,9 @@ a.term:hover { color: var(--link); border-bottom-style: solid; }
 .footer-links a { color: var(--navy-muted); font-size: var(--fs-ui); transition: color 0.15s; }
 .footer-links a:hover { color: var(--on-navy); text-decoration: none; }
 .footer-links h2.fl-next { margin-top: 14px; }
-.footer-bottom { display: flex; flex-wrap: wrap; gap: 6px 26px; padding-top: 18px; padding-bottom: max(22px, env(safe-area-inset-bottom)); border-top: 1px solid var(--navy-line); color: var(--navy-muted); font-size: var(--fs-label); }
+.footer-bottom { display: flex; flex-wrap: wrap; gap: 6px 26px; padding-top: 0; padding-bottom: max(22px, env(safe-area-inset-bottom)); color: var(--navy-muted); font-size: var(--fs-label); }
+/* Linjen lika bred som spalterna ovanför, inte som sidans marginaler */
+.footer-bottom::before { content: ""; flex: 1 0 100%; height: 1px; margin-bottom: 12px; background: var(--navy-line); }
 .footer-bottom a { color: var(--navy-muted); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--navy-muted); }
 .footer-bottom a:hover { color: var(--on-navy); }
 
@@ -1870,6 +1874,7 @@ a.term:hover { color: var(--link); border-bottom-style: solid; }
   .footer-inner { padding-top: 32px; gap: 28px; }
   .footer-links { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 16px; }
   .footer-bottom { flex-direction: column; gap: 4px; padding-bottom: 22px; }
+  .footer-bottom::before { flex: none; }
 }
 
 /* ---------- Rörelse ---------- */
