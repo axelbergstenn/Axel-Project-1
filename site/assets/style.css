@@ -745,6 +745,12 @@ a.btn { color: var(--fg); }
 .nw-list .news-tag { grid-column: 2; justify-self: start; }
 .nw-list .nw-title { grid-column: 2; color: var(--fg); line-height: 1.45; }
 .nw-list .nw-title:hover { color: var(--link); }
+/* På aktiesidan står etiketten till höger, så att alla rader blir lika höga */
+@media (min-width: 761px) {
+  .nw-list:not(.nw-front) li { grid-template-columns: 64px minmax(0, 1fr) auto; }
+  .nw-list:not(.nw-front) .news-tag { grid-column: 3; grid-row: 1; }
+  .nw-list:not(.nw-front) .nw-title { grid-row: 1; }
+}
 .nw-date { grid-row: 1 / span 3; font-size: var(--fs-label); color: var(--fg-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .nw-co { grid-column: 2; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-weight: 600; }
 .news-tag { display: inline-block; font-size: var(--fs-sm); font-weight: 600; line-height: 20px; padding: 0 8px; border-radius: var(--radius-full); background: var(--chip-bg); color: var(--fg-soft); }
@@ -1837,6 +1843,7 @@ a.term:hover { color: var(--link); border-bottom-style: solid; }
   .mgr-grid { grid-template-columns: minmax(0, 1fr); }
   .chart-card { padding: 14px 10px 8px; }
   .title-row .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; width: 100%; }
+  .title-row .actions:has(> :nth-child(4):last-child) { grid-template-columns: 1fr 1fr; }
   .title-row .actions .btn, .title-row .actions .star { flex: 1 1 auto; min-height: 36px; padding-top: 6px; padding-bottom: 6px; font-size: var(--fs-label); }
   .avatar { width: 40px; height: 40px; border-radius: var(--radius); font-size: var(--fs-ui); }
   .title-main { gap: 12px; }

@@ -82,6 +82,7 @@
   function signed(s, v) { return v > 0 ? "+" + s : fixMinus(s); }
   function mkr(v, withSign) {
     if (v == null || !isFinite(v)) return "–";
+    if (v === 0) return "0";
     var m = v / 1e6;
     if (Math.abs(m) < 0.05) return nf1.format(0); // "0,0" i stället för "+0,0" eller "−0,0"
     var s = Math.abs(m) >= 100 ? nf0.format(m) : nf1.format(m);
@@ -129,7 +130,8 @@
   var NAME_SV = [[/samhallsbyggnads/i, "Samhällsbyggnads"], [/lundbergforetagen/i, "Lundbergföretagen"], [/fastighetsforetagen/i, "Fastighetsföretagen"], [/\bforvaltning\b/i, "Förvaltning"],
     [/\bwastbygg\b/i, "Wästbygg"], [/\bstendorren\b/i, "Stendörren"], [/\boresund\b/i, "Öresund"], [/\bnilorngruppen\b/i, "Nilörngruppen"],
     [/^know it\b/i, "Knowit"], [/^skandinaviska enskilda ban-c$/i, "SEB C"], [/^asmdee b - asmodee$/i, "Asmodee Group B"],
-    [/^h ?& ?m hennes & mauritz/i, "Hennes & Mauritz"], [/\bi grastorp\b/i, "i Grästorp"]];
+    [/^h ?& ?m hennes & mauritz/i, "Hennes & Mauritz"], [/\bi grastorp\b/i, "i Grästorp"],
+    [/\bentertai$/i, "Entertainment"], [/\bholdin$/i, "Holding"]];
   function prettyName(name) {
     if (!name) return "";
     if (name === name.toUpperCase()) {
@@ -143,7 +145,7 @@
     name = name.replace(/\s*\/(new|the|de|pk|cayman( isl)?)\s*$/i, "").replace(/\s+(ord(inary)?\.?\s+sh(ar)?e?s?|ord\.?|reg(istered)?\.?\s+shs?|shs)\s*$/i, "").replace(/\s+-\s*$/, "").replace(/\s{2,}/g, " ")
       .replace(/[\s-]+cl(?:ass)?[\s.]+([a-d])$/i, function (w, c) { return " " + c.toUpperCase(); }).replace(/\s+-([A-D])$/, " $1").replace(/\s+rg$/i, "").replace(/\s+Aktiebolag$/i, " AB");
     NAME_SV.forEach(function (x) { name = name.replace(x[0], x[1]); });
-    return name.replace(/\b(INC|LTD|CORP|OYJ)\b/g, function (w) { return w.charAt(0) + w.slice(1).toLowerCase(); });
+    return name.replace(/\b(INC|LTD|CORP|OYJ|ABP)\b/g, function (w) { return w.charAt(0) + w.slice(1).toLowerCase(); });
   }
   // Bolag och förvaltare ur registren: "MILLENNIUM INTERNATIONAL MANAGEMENT LP" blir "Millennium International Management LP",
   // och "Atlas Copco Aktiebolag (publ)" blir "Atlas Copco AB"
@@ -2899,8 +2901,10 @@
   }
 
   // Bolagets rubrik på rapporten, men inte nyckeltalsrader ("Orderingång 36 948 Mkr (30 769)"), bolagsnamn eller "Sammanfattning"
+  // Utsikterna visas bara när texten börjar med en hel mening
+  function wholeText(t) { return t && !/^[a-zåäö]/.test(t) ? t : null; }
   function headlineText(h) {
-    if (!h || (h.match(/\d+/g) || []).length >= 2 || /\b(AB|ASA|Oyj|plc|publ|Group|Holding)\b|^sammanfattning/i.test(h)) return null;
+    if (!h || (h.match(/\d+/g) || []).length >= 2 || /\b(AB|Abp|ASA|Oyj|plc|publ|Group|Holding)\b|^sammanfattning/i.test(h)) return null;
     return h === h.toUpperCase() ? h.charAt(0) + h.slice(1).toLowerCase() : h;
   }
 
@@ -2957,7 +2961,7 @@
     if (bk.ci != null && bk.ci >= 0.6) add(bad, 0.2, "Höga kostnader: banken har " + nf0.format(bk.ci * 100) + " öre i kostnader per intjänad krona.");
     // Något att hålla koll på: bolagets egen syn framåt, det rapporten pratar mest om, eller nästa rapport
     var watch = null;
-    if (q.outlook) watch = "Bolaget om framtiden: " + ((q.outlook.match(/^[\s\S]*?[.!?](?=\s|$)/) || [q.outlook])[0]);
+    if (wholeText(q.outlook)) watch = "Bolaget om framtiden: " + ((q.outlook.match(/^[\s\S]*?[.!?](?=\s|$)/) || [q.outlook])[0]);
     else if (q.events && q.events.length) watch = "Viktigt i kvartalet: " + q.events[0] + ".";
     else if (q.themes && q.themes.length && q.themes[0][1] >= 8) {
       var tn = q.themes[0][0], tl = /^(AI|USA|Kina)$/.test(tn) ? tn : tn.toLowerCase();
@@ -3779,7 +3783,7 @@
         return '<li><span class="ki-dot" aria-hidden="true"></span>' + esc(x.replace(/^[·•●–-]\s*/, "")) + "</li>";
       }).join("") + "</ul></div>" : "";
       var voice = (q.quote && f.ceo ? '<blockquote class="know-quote"><p>”' + esc(q.quote) + '”</p><footer>' + esc(f.ceo) + ", vd</footer></blockquote>" : "") +
-        (q.outlook ? '<h4 class="kq-sub">Bolaget om framtiden</h4><p class="know-outlook">' + esc(q.outlook) + "</p>" : "");
+        (wholeText(q.outlook) ? '<h4 class="kq-sub">Bolaget om framtiden</h4><p class="know-outlook">' + esc(q.outlook) + "</p>" : "");
       var pair = function (a, b) { return a && b ? '<div class="kq-split">' + a + "<div>" + b + "</div></div>" : a || b; };
       // Snabbkoll
       var sc = [], yes = function (v, txt) { return v > 0 ? "Ja, " + txt : v < 0 ? "Nej, " + txt : "Oförändrat"; };
@@ -5183,7 +5187,7 @@
     var p = perfOf(id), y = state.perf.years;
     if (!p) return "";
     return '<section class="block section-gap"><div class="block-head"><h2>' + termLink("avkastning", "Avkastning") + "</h2>" +
-      '<span class="note">Pensionsmyndigheten, beräknad ' + esc(state.perf.calculated) + "</span></div>" +
+      '<span class="note">Pensionsmyndigheten, ' + dateText(state.perf.calculated) + "</span></div>" +
       '<dl class="figures">' + fig(esc(y[0]) + " hittills", retText(p[0])) + fig(esc(y[1]), retText(p[1])) + fig(esc(y[2]), retText(p[2])) +
       fig("Per år, 5 år", retText(p[3]), "genomsnitt (CAGR)") + fig("Totalt, 5 år", retApprox(total5(p)), "uträknat ur snittet") + fig("Risk", p[5] == null ? "–" : nf0.format(p[5]) + " %", "standardavvikelse, 36 mån") + "</dl>" +
       '<p class="desc">Avkastning efter fondens avgifter enligt premiepensionens fondtorg (' + esc(p[6]) + "). I premiepensionen är avgiften rabatterad till " +

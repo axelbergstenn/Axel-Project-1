@@ -80,17 +80,38 @@ function Uniq($used, $slug, $suffix) {
   return $slug
 }
 
-# Samma som prettyName i app.js: "VOLVO AB SER. B" -> "Volvo AB SER. B"
+# Samma som prettyName i app.js: "VOLVO AB SER. B" -> "Volvo AB SER. B", "ELI LILLY" -> "Eli Lilly" (Slug påverkas inte)
+$NAME_WORDS = '^(INC|LTD|CORP|OYJ|BHD|TBK|AIR|OIL|ELI|OLD|OAK|LAS|SUN|NEW|NET|BIO|BOX|CAP|GAS|BUY|YUM|RIO|YES|WAN|HAI|HUA|NAN|YA|ALL|DEV|VAR|HO|HOL|PRO|FIT|TAU|ORE|COS|GO|ONE|KIA|DOW|JAP|REF|RES|INV|IND|AYA|KOC|ARM|PHA|CO)$'
+$NAME_CAPS = '^(SSAB|ASML|BASF|NCAB|CTEK|RVRC|AFRY|KGHM|PCCW|BPER|MSCI|IMCD|KDDI|NMDC|NHPC|RELX|CDON|ITAB|NYAB|AGCO|NAXS|SATS|IDFC|SPIE|CMOC|IBTC|AMMB|SMTC|WFSF|NVDR|PJSC|SGPS|GMBH|MBRS)\b'
+$NAME_FIX = @{ "KGAA" = "KGaA"; "SPA" = "SpA"; "OF" = "of"; "AND" = "and"; "THE" = "the"; "FOR" = "for"; "DE" = "de"; "DO" = "do"; "COM" = "com"; "JPMORGAN" = "JPMorgan"; "STMICROELECTRONICS" = "STMicroelectronics"; "OSSDSIGN" = "OssDsign"
+  "BIMOBJECT" = "BIMobject"; "CELLAVISION" = "CellaVision"; "RAYSEARCH" = "RaySearch"; "ADDTECH" = "Addtech"; "SINTERCAST" = "SinterCast" }
+$NAME_SV = @(@('(?i)samhallsbyggnads', 'Samhällsbyggnads'), @('(?i)lundbergforetagen', 'Lundbergföretagen'), @('(?i)fastighetsforetagen', 'Fastighetsföretagen'), @('(?i)\bforvaltning\b', 'Förvaltning'),
+  @('(?i)\bwastbygg\b', 'Wästbygg'), @('(?i)\bstendorren\b', 'Stendörren'), @('(?i)\boresund\b', 'Öresund'), @('(?i)\bnilorngruppen\b', 'Nilörngruppen'),
+  @('(?i)^know it\b', 'Knowit'), @('(?i)^skandinaviska enskilda ban-c$', 'SEB C'), @('(?i)^asmdee b - asmodee$', 'Asmodee Group B'),
+  @('(?i)^h ?& ?m hennes & mauritz', 'Hennes & Mauritz'), @('(?i)\bi grastorp\b', 'i Grästorp'), @('(?i)\bentertai$', 'Entertainment'), @('(?i)\bholdin$', 'Holding'))
 function Pretty($name) {
   $name = [string]$name
   if (-not $name) { return $name }
   if ($name -ceq $name.ToUpperInvariant()) {
-    $parts = [regex]::Split($name, '(\s+|-)') | ForEach-Object {
-      if ($_.Length -gt 3 -and $_ -cmatch '^[A-ZÅÄÖÉÜ]') { $_.Substring(0, 1) + $_.Substring(1).ToLowerInvariant() } else { $_ }
+    $i = 0
+    $parts = foreach ($w in [regex]::Split($name, '(\s+|-|/)')) {
+      if ($NAME_FIX.ContainsKey($w) -and ($i -gt 0 -or $w.Length -gt 3)) { $NAME_FIX[$w] }
+      elseif ($w -cmatch $NAME_CAPS) { $w }
+      elseif (($w.Length -gt 3 -or $w -cmatch $NAME_WORDS) -and $w -cmatch '^[A-ZÅÄÖÉÜ]') { $w.Substring(0, 1) + $w.Substring(1).ToLowerInvariant() }
+      else { $w }
+      $i++
     }
     $name = $parts -join ""
   }
-  return [regex]::Replace($name, '\b(INC|LTD|CORP)\b', [System.Text.RegularExpressions.MatchEvaluator] { param($m) $m.Value.Substring(0, 1) + $m.Value.Substring(1).ToLowerInvariant() })
+  # Tekniska tillägg från depåsystemen, samma som i appen
+  $name = [regex]::Replace($name, '(?i)\s*/(new|the|de|pk|cayman( isl)?)\s*$', '')
+  $name = [regex]::Replace($name, '(?i)\s+(ord(inary)?\.?\s+sh(ar)?e?s?|ord\.?|reg(istered)?\.?\s+shs?|shs)\s*$', '')
+  $name = [regex]::Replace([regex]::Replace($name, '\s+-\s*$', ''), '\s{2,}', ' ')
+  $name = [regex]::Replace($name, '(?i)[\s-]+cl(?:ass)?[\s.]+([a-d])$', [System.Text.RegularExpressions.MatchEvaluator] { param($m) " " + $m.Groups[1].Value.ToUpperInvariant() })
+  $name = [regex]::Replace([regex]::Replace($name, '\s+-([A-D])$', ' $1'), '(?i)\s+rg$', '')
+  $name = [regex]::Replace($name, '(?i)\s+Aktiebolag$', ' AB')
+  foreach ($x in $NAME_SV) { $name = [regex]::Replace($name, $x[0], $x[1]) }
+  return [regex]::Replace($name, '\b(INC|LTD|CORP|OYJ|ABP)\b', [System.Text.RegularExpressions.MatchEvaluator] { param($m) $m.Value.Substring(0, 1) + $m.Value.Substring(1).ToLowerInvariant() })
 }
 
 # Svensk talformatering: 1 574,2 och −5,3
@@ -115,7 +136,7 @@ function BigSek($v, [switch]$Sign) {
   if ($a -eq 0) { return "0 kr" }
   # Samma som bigSek i app.js: en decimal under 100 mkr, och "<0,1 mkr" i stället för "0 mkr"
   if ($a -gt 0 -and $a -lt 5e4) { return "<0,1 mkr" }
-  $s = if ($a -ge 1e9) { (Fmt ($v / 1e9) 1) + " mdkr" } elseif ($a -ge 1e8) { (Fmt ($v / 1e6) 0) + " mkr" } else { (Fmt ($v / 1e6) 1) + " mkr" }
+  $s = if ($a -ge 1e12) { (Fmt ($v / 1e9) 0) + " mdkr" } elseif ($a -ge 1e9) { (Fmt ($v / 1e9) 1) + " mdkr" } elseif ($a -ge 1e8) { (Fmt ($v / 1e6) 0) + " mkr" } else { (Fmt ($v / 1e6) 1) + " mkr" }
   if ($Sign) { return Signed $s $v }; return $s
 }
 function PctChange($v) { if ($null -eq $v) { return "–" }; return Signed ((Fmt ($v * 100) 1) + " %") $v }
@@ -180,7 +201,7 @@ function LoadQuarter($qid, $suffix = "", [switch]$Light) {
   $stocks = NewList
   foreach ($x in $raw.stocks) {
     $stocks.Add([pscustomobject]@{
-        isin = [string]$x[0]; name = (Pretty $x[1]); sector = $(if ($x[2]) { [string]$x[2] } else { "Övrigt" })
+        isin = [string]$x[0]; name = (Pretty $x[1]); raw = [string]$x[1]; sector = $(if ($x[2]) { [string]$x[2] } else { "Övrigt" })
         price = $(if ($x[3]) { [double]$x[3] } else { 0.0 })
         h2 = 0.0; f2 = 0; h1b = 0.0; h2b = 0.0; flow = 0.0; nNew = 0; nExit = 0; val2 = 0.0; chg = $null
         isNew = $false; isGone = $false; netFlow = $null; slug = $null; split = $x[4]; country = [string]$x[5]
@@ -288,7 +309,8 @@ function FlowBars($isin) {
 
 $pageStocks = @($stocks | Where-Object { $_.f2 -gt 0 } | Sort-Object isin)
 $used = @{}
-foreach ($s in $pageStocks) { $s.slug = Uniq $used (Slug $s.name) $s.isin }
+# Adressen räknas på namnet som det står i källan, så att den inte ändras när namnen snyggas till
+foreach ($s in $pageStocks) { $s.slug = Uniq $used (Slug $s.raw) $s.isin }
 # Två aktieslag med samma namn (t.ex. stam- och preferensaktie) skiljs åt med ISIN i sidtiteln
 $nameCount = @{}; foreach ($s in $pageStocks) { $nameCount[$s.name] = 1 + [int]$nameCount[$s.name] }
 $used = @{}
@@ -856,13 +878,13 @@ function KnowBlocks($s) {
     }
     $inner = ""
     $hl = [string]$kr.headline
-    if ($hl -and ([regex]::Matches($hl, '\d+')).Count -lt 2 -and $hl -notmatch '(?i)\b(AB|ASA|Oyj|plc|publ|Group|Holding)\b|^sammanfattning') {
+    if ($hl -and ([regex]::Matches($hl, '\d+')).Count -lt 2 -and $hl -notmatch '(?i)\b(AB|Abp|ASA|Oyj|plc|publ|Group|Holding)\b|^sammanfattning') {
       $rq = [string][char]0x201D  # citattecknet ” skrivet som tecken, PowerShell läser det annars som ett vanligt "
       $inner += '<p class="lead">' + $rq + (Esc $hl) + $rq + "</p>"
     }
     if ($txt.Count) { $inner += "<p>" + (Esc ($txt -join " ")) + "</p>" }
     if ($kr.events) { $inner += "<h3>Viktigt i kvartalet</h3><ul>" + ((@($kr.events) | ForEach-Object { "<li>" + (Esc $_) + "</li>" }) -join "") + "</ul>" }
-    if ($kr.outlook) { $inner += "<h3>Bolaget om framtiden</h3><p>" + (Esc $kr.outlook) + "</p>" }
+    if ($kr.outlook -and $kr.outlook -cnotmatch '^[a-zåäö]') { $inner += "<h3>Bolaget om framtiden</h3><p>" + (Esc $kr.outlook) + "</p>" }
     $inner += '<p class="desc">Publicerad ' + (DateText $kr.date) + ". " + '<a href="' + (Esc $kr.url) + '" target="_blank" rel="noopener">Läs rapporten: ' + (Esc $kr.title) + "</a></p>"
     $html += Block ("Senaste kvartalsrapporten, " + $per) $inner "section-gap"
   }
@@ -1573,7 +1595,9 @@ if ($gl) {
   $faq = (@($gl.faq | ForEach-Object { "<details><summary>" + (Esc $_[0]) + "</summary><p>" + (Esc $_[1]) + "</p></details>" }) -join "")
   $list = (@($termPages | ForEach-Object { '<div class="g-item"><dt>' + (A "/ordlista/$($_.slug)/" $_.name) + "</dt><dd>" + (Esc $_.text) + "</dd></div>" }) -join "")
   Page "ordlista/" "ordlista" "Ordlista och vanliga frågor om fonder | Fondinsyn" "Vad betyder aktiv andel, indexnära, nettoköp och blankning? Förklaringar av begreppen på Fondinsyn och svar på vanliga frågor om fonddatan." $defaultImg -Crumbs @("Ordlista", "ordlista/") (
-    '<div class="page-head"><h1>Vanliga frågor och ordlista</h1></div><div class="faq">' + $faq + '</div><h2 class="section-title">Ordlista</h2><dl class="glossary">' + $list + "</dl>")
+    '<div class="page-head"><h1>Vanliga frågor och ordlista</h1><p class="meta lead">Svar på vanliga frågor och förklaringar av begreppen på Fondinsyn.</p></div>' +
+    '<section class="block"><div class="block-head"><h2>Vanliga frågor</h2></div><div class="faq">' + $faq + '</div></section>' +
+    '<section class="block section-gap"><div class="block-head"><h2>Ordlista</h2><span class="note">' + $termPages.Count + ' begrepp</span></div><dl class="glossary">' + $list + "</dl></section>")
   Write-Host "  $($termPages.Count) sidor i ordlistan"
 }
 
@@ -1605,7 +1629,7 @@ if ($ratesLight -and $issLatest) {
     $lead = "Svenska fonder äger obligationer och certifikat från $($i.name) för $(BigSek $i.v2) ($asOf), fördelat på $(Plural $i.f2 'fond' 'fonder')."
     if ([math]::Abs($i.flow) -ge 1e6) { $lead += $(if ($i.flow -gt 0) { " Under $QL nettoköpte fonderna för $(BigSek $i.flow)." } else { " Under $QL nettosålde fonderna för $(BigSek (-$i.flow))." }) }
     if ($top.Count) { $lead += " Största ägare är " + (JoinSv $top) + "." }
-    $content = '<div class="page-head"><div class="crumbs">' + (A "/rantor/" "Räntor") + " / " + (Esc $i.name) + '</div><h1>' + (Esc $i.name) + '</h1><p class="meta">' + (Esc $catName) + "</p></div>" +
+    $content = '<div class="page-head"><div class="crumbs">' + (A "/rantor/" "Makro") + " / " + (Esc $i.name) + '</div><h1>' + (Esc $i.name) + '</h1><p class="meta">' + (Esc $catName) + "</p></div>" +
       '<p class="lead">' + (Esc $lead) + "</p>" +
       '<dl class="figures">' + (Fig "Fondernas innehav" (BigSek $i.v2)) + (Fig "Nettoköp $QL" (Colored $i.flow (BigSek $i.flow -Sign))) + (Fig "Fonder som äger" (Num0 $i.f2)) + (Fig "Värdepapper" (Num0 $i.n)) + "</dl>" +
       '<div class="grid-2 section-gap">' + (Block "Fonder som äger" (Table @("Fond", "Innehav (mkr)", "Nettoköp (mkr)") @($hRows)) "") + (Block "Värdepapper" (Table @("Värdepapper", "Innehav (mkr)", "Fonder") @($bRows)) "") + "</div>" +
@@ -1614,7 +1638,7 @@ if ($ratesLight -and $issLatest) {
     $img = Image "emittent-$($i.key)" (OgSvg $i.name "$catName · obligationer som svenska fonder äger" $stats "Största ägare" $null (($top | Select-Object -First 3) -join " · "))
     Page "emittent/$($i.key)/" "emittent/$($i.key)" (PageTitle $i.name "obligationer som fonderna äger" "obligationer") `
       "$($i.name): svenska fonder äger obligationer för $(BigSek $i.v2) ($asOf). Se vilka fonder som äger, köper och säljer bolagets obligationer och certifikat." `
-      $img $content -Crumbs @("Räntor", "rantor/", $i.name, "emittent/$($i.key)/")
+      $img $content -Crumbs @("Makro", "rantor/", $i.name, "emittent/$($i.key)/")
   }
 
   # Översikten /rantor/
@@ -1627,16 +1651,16 @@ if ($ratesLight -and $issLatest) {
   $rBuys = @($rIss | Where-Object { $_.flow -gt 0 } | Sort-Object flow -Descending | Select-Object -First 10)
   $rSells = @($rIss | Where-Object { $_.flow -lt 0 } | Sort-Object flow | Select-Object -First 10)
   $topIss = @($rIss | Sort-Object v2 -Descending | Select-Object -First 25)
-  $content = '<div class="page-head"><h1>Räntor</h1><p class="meta lead">Marknadsräntorna från Riksbanken och vad svenska fonder äger för räntepapper: statsobligationer, bostadsobligationer, bankers och företags obligationer.</p></div>' +
+  $content = '<div class="page-head"><h1>Makro</h1><p class="meta lead">Marknadsräntorna, inflationen, kronan och statens lån, och vilka räntepapper svenska fonder äger, köper och säljer.</p></div>' +
     '<dl class="figures">' + (Fig "Fondernas räntepapper" (BigSek $rTot)) + (Fig "Nettoköp $QL" (Colored $rFlow (BigSek $rFlow -Sign))) + (Fig "Emittenter" (Num0 @($rIss | Where-Object { $_.v2 -gt 0 }).Count)) + "</dl>" +
     (Block "Vad fonderna äger, $QL" (Table @("Emittent", "Innehav", "Nettoköp", "Andel") @($catRows)) "section-gap") +
     '<div class="grid-2 section-gap">' + (Block "Köpte mest" (Table @("Emittent", "Netto (mkr)", "Innehav (mkr)") @(& $flowRows $rBuys)) "") + (Block "Sålde mest" (Table @("Emittent", "Netto (mkr)", "Innehav (mkr)") @(& $flowRows $rSells)) "") + "</div>" +
     (Block "Största emittenterna" (Table @("Emittent", "Netto (mkr)", "Innehav (mkr)") @(& $flowRows $topIss)) "section-gap") +
     (Source "/#/rantor" "Se marknadsräntor och alla emittenter")
   $stats = @(@("Fondernas räntepapper", (BigSek $rTot), "#0f1a16"), @("Nettoköp $QL", (BigSek $rFlow -Sign), (FlowColor $rFlow)), @("Emittenter", (Num0 @($rIss | Where-Object { $_.v2 -gt 0 }).Count), "#0f1a16"))
-  $img = Image "rantor" (OgSvg "Räntor" "Vad svenska fonder äger, köper och säljer för räntepapper" $stats "Mest köpta emittenter" $null ((@($rBuys | Select-Object -First 3 | ForEach-Object { $_.name })) -join " · "))
-  Page "rantor/" "rantor" "Räntor och räntefonder – vad fonderna äger | Fondinsyn" "Vilka obligationer svenska räntefonder äger, köper och säljer: statsobligationer, bostadsobligationer och företagsobligationer per emittent, plus Riksbankens räntor." `
-    $img $content -Crumbs @("Räntor", "rantor/")
+  $img = Image "rantor" (OgSvg "Makro" "Räntorna, inflationen, kronan och fondernas räntepapper" $stats "Mest köpta emittenter" $null ((@($rBuys | Select-Object -First 3 | ForEach-Object { $_.name })) -join " · "))
+  Page "rantor/" "rantor" "Makro: räntorna, inflationen och kronan | Fondinsyn" "Styrräntan och marknadsräntorna, inflationen, kronan och statens lån, och vilka obligationer svenska fonder äger, köper och säljer." `
+    $img $content -Crumbs @("Makro", "rantor/")
   Write-Host "  räntesidor: /rantor/ och $($issPages.Count) emittenter"
 }
 # ---------- Öppen data: CSV-filer och sidan /oppen-data/ ----------
