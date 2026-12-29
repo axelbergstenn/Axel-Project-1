@@ -2087,7 +2087,7 @@ if ($stockList) {
 Page "bolagsrapporter/" "bolagsrapporter" "Bolagens rapporter – kvartalssiffror och rapportkalender | Fondinsyn" `
   "Senaste kvartalsrapporten från bolagen som svenska fonder äger: försäljning, resultat och marginal mot samma kvartal i fjol, och vilka bolag som rapporterar de närmaste 30 dagarna." `
   $defaultImg ($brHead + $brBody) -Crumbs @("Bolagens rapporter", "bolagsrapporter/")
-Page "reaktioner/" "reaktioner" "Börsens reaktion på rapporterna – hur aktien rör sig på rapportdagen | Fondinsyn" `
+Page "reaktioner/" "reaktioner" "Börsens reaktion på bolagens rapporter | Fondinsyn" `
   "Hur aktien rörde sig den dag bolaget kom med sin kvartalsrapport, för bolagen som svenska fonder äger: största rörelserna och vilka bolag börsen brukar belöna." `
   $defaultImg ($rxHead + $rxBody) -Crumbs @("Börsens reaktion", "reaktioner/")
 
@@ -2236,7 +2236,7 @@ if ($f13 -and @($f13.managers).Count) {
       $defaultImg $c -Crumbs @("Storförvaltarna", "storforvaltare/", $m.name, "storforvaltare/$($m.id)/")
   }
 }
-Page "storforvaltare/" "storforvaltare" "Storförvaltarna – vad köper BlackRock, Berkshire och oljefonden? | Fondinsyn" `
+Page "storforvaltare/" "storforvaltare" "Storförvaltarna – vad köper BlackRock och Berkshire? | Fondinsyn" `
   "Vad BlackRock, Vanguard, Berkshire Hathaway, norska oljefonden och andra storförvaltare äger, köper och säljer i amerikanska aktier. Ur 13F-rapporterna till SEC." `
   $defaultImg $f13Content -Crumbs @("Storförvaltarna", "storforvaltare/")
 

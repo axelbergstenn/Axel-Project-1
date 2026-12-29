@@ -7703,8 +7703,10 @@
   var lastRouteKey = "";
 
   function route() {
-    var parts = (location.hash.replace(/^#\/?/, "") || pageRoute).split("/");
-    return { page: parts[0] || "oversikt", arg: decodeURIComponent(parts[1] || ""), arg2: decodeURIComponent(parts[2] || "") };
+    // Tillägg som ?utm_source=… i en delad länk hör inte till sidan, och en trasig procentkod ska inte stoppa den
+    var parts = (location.hash.replace(/^#\/?/, "").split("?")[0] || pageRoute).split("/");
+    var dec = function (v) { try { return decodeURIComponent(v || ""); } catch (e) { return v; } };
+    return { page: parts[0] || "oversikt", arg: dec(parts[1]), arg2: dec(parts[2]) };
   }
 
   function render() {

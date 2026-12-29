@@ -1792,7 +1792,7 @@ a.term:hover { color: var(--link); border-bottom-style: solid; }
   .title-row .actions .btn, .title-row .actions .star { white-space: nowrap; }
   .subnav-pick + .page-head, .subnav-pick.solo + .page-head { padding-top: 14px; }
   .lead { font-size: var(--fs-body); }
-  .avatar { width: 44px; height: 44px; }
+  .avatar:not(.avatar-sm) { width: 44px; height: 44px; }
   .block-head { padding: 11px 0 10px; }
   .block-head h2 { font-size: var(--fs-h4); }
   .about-card { margin-top: 18px; }
@@ -1845,7 +1845,7 @@ a.term:hover { color: var(--link); border-bottom-style: solid; }
   .title-row .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; width: 100%; }
   .title-row .actions:has(> :nth-child(4):last-child) { grid-template-columns: 1fr 1fr; }
   .title-row .actions .btn, .title-row .actions .star { flex: 1 1 auto; min-height: 36px; padding-top: 6px; padding-bottom: 6px; font-size: var(--fs-label); }
-  .avatar { width: 40px; height: 40px; border-radius: var(--radius); font-size: var(--fs-ui); }
+  .avatar:not(.avatar-sm) { width: 40px; height: 40px; border-radius: var(--radius); font-size: var(--fs-ui); }
   .title-main { gap: 12px; }
 
   .search-modal { padding: 0; align-items: stretch; }
