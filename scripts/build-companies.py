@@ -1441,6 +1441,17 @@ def tidy_about(t):
     return re.sub(r"^(?:Om|Kort om)\s+([A-ZÅÄÖ][\w&\-]+)\s+(?=\1)", "", t)
 
 
+# Sista meningen i bolagets beskrivning när den bara hänvisar till webbplatsen ("För mer information, besök www.jm.se.")
+LINK_END = re.compile(r"(?<=[.!?)\"])\s+(?:(?:läs mer|(?:för |se )?(?:mer|ytterligare|vidare) information|för senaste nyheter|besök|mer om|följ vår)\b[^.!?]{0,90}?\s)?"
+                      r"(?:https?://)?(?:www\.|(?:[a-z0-9-]+\.)+[a-z]{2,4}\b)\S*(?:\s(?:och|för)\s[^.!?]{0,40}(?:\.[a-z]{2,4})?)?\.?\s*$", re.I)
+
+
+def drop_link(t):
+    """Beskrivningen utan avslutande hänvisning till webbplatsen: källan länkas ändå direkt efter texten."""
+    out = LINK_END.sub("", t or "")
+    return out if len(out) >= 60 else t
+
+
 def ceo_name(body):
     m = re.search(r"(?:säger|kommenterar|says)\s+([A-ZÅÄÖ][a-zåäöéü\-]+(?:\s[A-ZÅÄÖ][a-zåäöéü\-]+){1,2}),?\s+(?:tillförordnad\s+|tf\.?\s+|t\.f\.\s+)?"
                   r"(?:vd|VD|Vd|verkställande direktör|koncernchef|CEO|President)", body)
@@ -3853,12 +3864,12 @@ def main():
             doc["facts"] = m["facts"]
         # Beskrivningen med bolagets egna ord: ur pressmeddelandet, annars ur årsredovisningen
         if m["about"]:
-            doc["about"] = {"text": first_sentences(tidy_about(m["about"][1]), 600), "src": "pm", "url": m["about"][0]}
+            doc["about"] = {"text": drop_link(first_sentences(tidy_about(m["about"][1]), 600)), "src": "pm", "url": m["about"][0]}
         elif m["report"] and m["report"].get("about"):
             doc["about"] = {"text": m["report"]["about"], "src": "ar", "url": m["report"].get("url")}
         elif m["mm"].get("desc") and len(m["mm"]["desc"]) >= 80 and m["slug"]:
             # bolagsbeskrivningen på MFN, när bolaget inte har någon egen i pressmeddelanden eller årsredovisning
-            doc["about"] = {"text": first_sentences(m["mm"]["desc"], 600), "src": "mfn", "url": MFN + "/all/a/" + m["slug"]}
+            doc["about"] = {"text": drop_link(first_sentences(m["mm"]["desc"], 600)), "src": "mfn", "url": MFN + "/all/a/" + m["slug"]}
         # Senaste kvartalet (bara om rapporten är från det senaste halvåret) och kvartalen innan
         annual_rev = None
         if m["report"] and ((m["report"].get("fin") or {}).get("rev", [None])[0] or (m["report"].get("fin") or {}).get("net", [None])[0]):
