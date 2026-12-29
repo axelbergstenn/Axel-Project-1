@@ -7830,6 +7830,8 @@
     $("moreBtn").classList.toggle("active", inMenu && !document.querySelector('.mainnav [aria-current="page"]'));
     $("moreBtnM").classList.toggle("active", inMenu && !document.querySelector('.tabbar [aria-current="page"]'));
     document.body.setAttribute("data-page", r.page || "oversikt");
+    // Röktestet väntar på det här märket: appen har ritat sidan (data-page sätts redan i index.html)
+    document.body.setAttribute("data-drawn", r.page || "oversikt");
     $("marketSwitch").hidden = !MARKET_PAGES[r.page];
     syncWatchCount();
     if (r.page === "bevakning") $("watchBtn").setAttribute("aria-current", "page"); else $("watchBtn").removeAttribute("aria-current");

@@ -3,7 +3,7 @@
 #
 # En lokal webbserver serverar site/, och Chrome utan fönster öppnar sajtens viktigaste sidor och väntar tills
 # appen har ritat dem. En sida godkänns om
-#   - appen har ritat den (body får data-page="<sida>" när render() körs),
+#   - appen har ritat den (body får data-drawn="<sida>" när render() är klar),
 #   - inget av sajtens egna skript har kastat ett fel (data-js-error på <html>, sätts i index.html),
 #   - datan gick att läsa (inget "Datan kunde inte laddas") och sidan har en rubrik.
 # Misslyckas en sida körs den en gång till. Misslyckas den igen avslutas skriptet med fel, och arbetsflödet
@@ -29,7 +29,7 @@ SERVER=$!
 trap 'kill $SERVER 2>/dev/null' EXIT
 sleep 2
 
-# Adress och vilken sida appen ska rita (data-page). Fasta sidor och sidor som bara finns i appen (#).
+# Adress och vilken sida appen ska rita (data-drawn). Fasta sidor och sidor som bara finns i appen (#).
 ROUTES=(
   "/|oversikt"
   "/aktier/|aktier"
@@ -75,7 +75,7 @@ check() {
   dom=$(timeout 90 "$CHROME" --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage --no-first-run \
     --virtual-time-budget=25000 --dump-dom "http://localhost:$PORT$path" 2>/dev/null)
   [ -n "$dom" ] || { echo " Chrome gav ingen sida;"; return; }
-  grep -q "data-page=\"$page\"" <<<"$dom" || problems+=" appen ritade inte sidan (data-page=\"$page\" saknas);"
+  grep -q "data-drawn=\"$page\"" <<<"$dom" || problems+=" appen ritade inte sidan (data-drawn=\"$page\" saknas);"
   if grep -q 'data-js-error=' <<<"$dom"; then problems+=" JavaScript-fel: $(grep -o 'data-js-error="[^"]*"' <<<"$dom" | head -1);"; fi
   grep -qE 'Datan kunde inte laddas|Något gick fel' <<<"$dom" && problems+=" datan kunde inte laddas;"
   grep -q '<h1' <<<"$dom" || problems+=" sidan saknar rubrik;"
