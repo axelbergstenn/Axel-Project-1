@@ -450,6 +450,9 @@ a.seg-btn { display: inline-flex; align-items: center; text-decoration: none; }
 
 main { padding-top: 0; padding-bottom: 72px; outline: none; min-height: 60vh; }
 #app > :first-child { margin-top: 32px; }
+/* Medan sidan laddas ligger sidfoten under skärmen, så att den inte hoppar när innehållet kommer */
+#app > .loading:first-child { margin-top: 0; padding-top: 32px; }
+#app:empty, #app:has(> .loading, > .page-head > .sk) { min-height: 100vh; }
 /* Sidans huvud är ett vitt band i full bredd under menyn (border-image med utfall målar utanför spalten utan att
    sidan blir bredare). Flikarna för avdelningen ligger i samma band. */
 .page-head { margin-bottom: 30px; padding: 30px 0 30px; display: flex; flex-direction: column; gap: 12px;
@@ -466,6 +469,8 @@ main { padding-top: 0; padding-bottom: 72px; outline: none; min-height: 60vh; }
 .crumb-sep { width: 6px; height: 6px; border-top: 1.5px solid var(--border-strong); border-right: 1.5px solid var(--border-strong); transform: rotate(45deg); margin: 0 2px; }
 .title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
 .title-row .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+/* Den färdigbyggda sidan håller plats åt knapparna tills appen har laddats */
+.title-row .actions.wait { visibility: hidden; }
 .title-main { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .title-main h1 { min-width: 0; overflow-wrap: anywhere; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-lg); }
@@ -699,6 +704,7 @@ a.btn { color: var(--fg); }
 .loading { display: flex; flex-direction: column; gap: 12px; padding: 6px 0 18px; color: var(--fg-muted); }
 .sk { border-radius: var(--radius-sm); background: linear-gradient(90deg, var(--sk-a) 25%, var(--sk-b) 40%, var(--sk-a) 60%); background-size: 300% 100%; animation: sk-shine 1.3s ease-in-out infinite; }
 .sk-line { height: 14px; }
+.sk-title { height: 34px; }
 .sk-block { height: 160px; border-radius: var(--radius); margin-top: 6px; }
 .sk-chart { height: 132px; margin-bottom: 8px; }
 .w40 { width: 40%; } .w70 { width: 70%; } .w90 { width: 90%; }

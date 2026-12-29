@@ -68,6 +68,8 @@
   }
   // Adress till en extern källa (bolagens pressmeddelanden, SEC): bara http(s) och sajtens egna sökvägar släpps igenom
   function safeUrl(u) { u = String(u == null ? "" : u).trim(); return esc(/^(https?:\/\/|\/(?!\/)|#)/i.test(u) ? u : "#"); }
+  // "Jämförelseindex saknas" i fondernas rapporter är inget index
+  function benchName(b) { return b && !/saknas|ej till|inget/i.test(b) ? b : ""; }
   // Bricka med initialer i en färg som räknas fram ur namnet, så att samma bolag alltid får samma färg
   var AVATAR_SKIP = /^(ab|publ|ser|series|class|inc|ltd|plc|corp|co|the|sa|asa|oyj|nv|sdb|[a-d])$/i;
   function avatar(name, small) {
@@ -215,7 +217,7 @@
       var d = state.data[q] = state.data[q] || {};
       d.fi = {};
       (raw.fundInfo || []).forEach(function (x) {
-        d.fi[x[0]] = { id: x[0], name: x[1], co: x[2], bench: x[3], aum: x[4], feeMin: x[5], feeMax: x[6], perf: !!x[7],
+        d.fi[x[0]] = { id: x[0], name: x[1], co: x[2], bench: benchName(x[3]), aum: x[4], feeMin: x[5], feeMax: x[6], perf: !!x[7],
           ar: x[8], sd: x[9], eq: x[10], nStocks: x[11], isIndex: INDEX_RE.test(x[1]) };
       });
       d.meta = raw.meta;
@@ -313,7 +315,7 @@
   function prepare(raw) {
     var ds = { raw: raw };
     ds.funds = raw.funds.map(function (x) {
-      return { id: x[0], name: x[1], co: x[2], bench: x[3], aum1: x[4], aum2: x[5], h: x[6], isIndex: INDEX_RE.test(x[1]) };
+      return { id: x[0], name: x[1], co: x[2], bench: benchName(x[3]), aum1: x[4], aum2: x[5], h: x[6], isIndex: INDEX_RE.test(x[1]) };
     });
     ds.fundById = {};
     ds.funds.forEach(function (f) { ds.fundById[f.id] = f; });
@@ -7053,7 +7055,7 @@
     var list = companies(ds);
     var cols = [
       { key: "name", label: "Fondbolag", align: "l", cls: "name", value: function (c) { return c.name; }, cell: function (c) {
-        return nameCell(companyHref(c.name), c.name, int(c.funds.length) + " fonder · " + bigSek(c.aum));
+        return nameCell(companyHref(c.name), c.name, int(c.funds.length) + " fonder" + (c.fee == null ? "" : " · snittavgift " + nf2.format(c.fee) + " %"));
       } },
       { key: "n", label: "Fonder", hideSm: true, cell: function (c) { return int(c.funds.length); }, value: function (c) { return c.funds.length; } },
       { key: "aum", label: "Förmögenhet (mkr)", cell: function (c) { return mkr(c.aum); }, value: function (c) { return c.aum; } },
@@ -7689,8 +7691,8 @@
   });
 
   // Kvartalsrapporten har egna flikar för marknaden
-  var MARKET_PAGES = { oversikt: 1, aktier: 1, fonder: 1, fondbolag: 1 };
-  var NO_SUBBAR = { aterkop: 1, emissioner: 1, reaktioner: 1, bolagsrapporter: 1, forvaltare: 1, avgifter: 1, jamfor: 1, portfolj: 1, fond: 1, kassa: 1, indexandringar: 1, "blankning-norden": 1, "insyn-finland": 1, flaggningar: 1, "flaggningar-usa": 1, agare: 1, storforvaltare: 1, "insyn-usa": 1, risk: 1, insyn: 1, blankning: 1, blankare: 1, uppkop: 1, sparande: 1, rantor: 1, emittent: 1, om: 1, metod: 1, ordlista: 1, kontakt: 1, finnsinte: 1, data: 1, integritet: 1 };
+  // Vilka sidor som har marknadsvalet, och vilka som saknar raden under menyn: listorna står i index.html (se skriptet där)
+  var topRow = window.FF_BAR || { market: {}, none: {} }, MARKET_PAGES = topRow.market, NO_SUBBAR = topRow.none;
   // #/fonder/rantefonder öppnar fondlistan filtrerad på en fondtyp
   var FUND_TYPE_SLUGS = { aktiefonder: "equity", rantefonder: "rante", blandfonder: "bland", fondandelsfonder: "fof", indexfonder: "index" };
 
@@ -7708,6 +7710,12 @@
     var dec = function (v) { try { return decodeURIComponent(v || ""); } catch (e) { return v; } };
     return { page: parts[0] || "oversikt", arg: dec(parts[1]), arg2: dec(parts[2]) };
   }
+
+  // Innan datan har kommit: ett laddningsläge med sidhuvudets mått, så att inget hoppar när sidan ritas
+  (function () {
+    if (!app.children.length) app.innerHTML = route().page === "oversikt" ? loadingBlock() :
+      '<div class="page-head"><div class="sk sk-title w40"></div><div class="sk sk-line w70"></div></div>' + loadingBlock();
+  })();
 
   function render() {
     if (!state.q || !quarterData() || !quarterData().se) return;

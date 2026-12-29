@@ -162,7 +162,24 @@ function JoinSv($items) {
 function SignClass($v) { if ($null -eq $v) { return "" }; if ($v -gt 0) { return "pos" }; if ($v -lt 0) { return "neg" }; return "" }
 function Colored($v, $text) { return '<span class="' + (SignClass $v) + '">' + $text + "</span>" }
 function A($url, $text) { return '<a href="' + (Esc $url) + '">' + (Esc $text) + "</a>" }
-function Fig($label, $value) { return "<div><dt>$label</dt><dd>$value</dd></div>" }
+function Fig($label, $value, $note) { return "<div><dt>$label</dt><dd>$value</dd>" + $(if ($note) { '<span class="fig-note">' + $note + "</span>" } else { "" }) + "</div>" }
+# Brickan med initialer, samma initialer och färg som avatar() i app.js
+function Avatar([string]$name) {
+  $words = @(($name -replace '[()&,.\-]', ' ') -split '\s+' | Where-Object { $_ -and $_ -notmatch '^(ab|publ|ser|series|class|inc|ltd|plc|corp|co|the|sa|asa|oyj|nv|sdb|[a-d])$' })
+  $ini = if ($words.Count -gt 1) { $words[0].Substring(0, 1) + $words[1].Substring(0, 1) } else { $w0 = $(if ($words.Count) { $words[0] } else { $name }); $w0.Substring(0, [math]::Min(2, $w0.Length)) }
+  $h = 0
+  foreach ($ch in $name.ToCharArray()) { $h = ($h * 31 + [int]$ch) % 360 }
+  return '<span class="avatar" style="--h:' + $h + '" aria-hidden="true">' + (Esc $ini.ToUpperInvariant()) + "</span>"
+}
+# Sidhuvudet på aktie-, fond-, fondbolags- och emittentsidorna, med samma mått som när appen har tagit över, så att inget
+# hoppar. Knapparna fungerar först i appen, så här håller de bara sin plats.
+function PageHead($crumbs, [string]$name, $buttons, $meta) {
+  return '<div class="page-head"><div class="crumbs">' + $crumbs + " / " + (Esc $name) + '</div><div class="title-row"><div class="title-main">' + (Avatar $name) + "<h1>" + (Esc $name) + "</h1></div>" +
+    $(if ($buttons) { '<div class="actions wait" aria-hidden="true">' + ((@($buttons) | ForEach-Object { '<span class="btn">' + $_ + "</span>" }) -join "") + "</div>" } else { "" }) + "</div>" +
+    $(if ($meta) { '<p class="meta">' + $meta + "</p>" } else { "" }) + "</div>"
+}
+# "Jämförelseindex saknas" och liknande i fondernas rapporter
+function BenchText([string]$b) { if (-not $b -or $b -match '(?i)saknas|ej till|inget|^[\s\-–.]*$|^n/?a$') { return "" }; return $b }
 function Block($title, $inner, $cls) { return '<section class="block ' + $cls + '"><div class="block-head"><h2>' + $title + "</h2></div>" + $inner + "</section>" }
 
 # Tabell: första kolumnen är vänsterställd (namn), resten högerställda (tal)
@@ -266,7 +283,7 @@ $infoById = @{}
 foreach ($x in $raw.fundInfo) {
   $fi = [pscustomobject]@{
     id = [string]$x[0]; name = [string]$x[1]; co = [string]$x[2]; bench = [string]$x[3]; aum = (Num $x[4])
-    feeMin = (Num $x[5]); feeMax = (Num $x[6]); ar = (Num $x[8]); sd = (Num $x[9]); slug = $null; m = $fundById[[string]$x[0]]
+    feeMin = (Num $x[5]); feeMax = (Num $x[6]); perf = [bool]$x[7]; ar = (Num $x[8]); sd = (Num $x[9]); slug = $null; m = $fundById[[string]$x[0]]
     eq = (Num $x[10]); isIndex = ([string]$x[1] -match $INDEX_RE)
   }
   $infos.Add($fi)
@@ -778,6 +795,8 @@ function Page($rel, $route, $title, $desc, $image, $content, $Crumbs, $Ld, [swit
     $t = $t.Replace($canonNow, $canonNow + "`n  <link rel=`"alternate`" hreflang=`"sv`" href=`"" + (Esc $svUrl) + "`">`n  <link rel=`"alternate`" hreflang=`"en`" href=`"" + (Esc $enUrl) + "`">")
   }
   if ($route) { $t = $t.Replace($tag.body, '<body data-route="' + (Esc $route) + '"' + $(if ($Keep) { " data-keep" } else { "" }) + '>') }
+  # Pilarna mellan leden i länkstigen, som i appen
+  $content = [regex]::Replace([string]$content, '<div class="crumbs">.*?</div>', { param($m) $m.Value.Replace(" / ", '<span class="crumb-sep" aria-hidden="true"></span>') })
   $t = $t.Replace($tag.main, '<main id="app" class="container" tabindex="-1">' + $content + "</main>")
   $t = $t.Replace('"__LATEST__"', (J $Q)).Replace('/*PRE*/', (PreList $route))
   $ldHtml = LdScripts $Crumbs $Ld
@@ -946,10 +965,10 @@ foreach ($s in $pageStocks) {
   $sellRows = NewList; foreach ($t in $sells) { $sellRows.Add(@((A (FundUrl $t.f.id) $t.f.name), (Colored $t.d (Mkr $t.d -Sign)))) }
 
   $kb = KnowBlocks $s
-  $content = '<div class="page-head"><div class="crumbs"><a href="/aktier/">Aktier</a> / ' + (Esc $s.name) + '</div><div class="title-row"><h1>' + (Esc $s.name) + '</h1></div><p class="meta">' + ($metaParts -join " · ") + "</p></div>" +
-    '<p class="lead">' + (Esc $lead) + "</p>" +
+  $content = (PageHead '<a href="/aktier/">Aktier</a>' $s.name @("Bevaka", "Dela") ($metaParts -join " · ")) +
     '<dl class="figures">' + (Fig "Fonder som äger" (Num0 $s.f2)) + (Fig "Fondernas innehav" $(if ($s.price) { BigSek $s.val2 } else { "–" })) + (Fig "Nettoköp $QL" $flowText) +
     (Fig "Δ antal aktier" (Colored $s.chg (PctChange $s.chg))) + (Fig "Nya fonder" (Num0 $s.nNew)) + (Fig "Avvecklat" (Num0 $s.nExit)) + "</dl>" +
+    '<p class="lead">' + (Esc $lead) + "</p>" +
     $(if ($kb) { $kb.html } else { "" }) +
     (Block "Största fondägare" (Table @("Fond", "Innehav (mkr)", "Förändring") $holderRows) "section-gap") +
     '<div class="grid-2 section-gap">' + (Block "Köpte mest $QL" (Table @("Fond", "Netto (mkr)") $buyRows) "") + (Block "Sålde mest $QL" (Table @("Fond", "Netto (mkr)") $sellRows) "") + "</div>" +
@@ -991,11 +1010,11 @@ foreach ($fi in $infos) {
   $buyRows = NewList; foreach ($t in $buys) { $buyRows.Add(@((A (StockUrl $t.s) $t.s.name), (Colored $t.d (Mkr $t.d -Sign)))) }
   $sellRows = NewList; foreach ($t in $sells) { $sellRows.Add(@((A (StockUrl $t.s) $t.s.name), (Colored $t.d (Mkr $t.d -Sign)))) }
 
-  $content = '<div class="page-head"><div class="crumbs"><a href="/fonder/">Fonder</a> / ' + (A (CoUrl $fi.co) $fi.co) + " / " + (Esc $fi.name) + '</div><div class="title-row"><h1>' + (Esc $fi.name) + '</h1></div><p class="meta">' +
-    (A (CoUrl $fi.co) $fi.co) + $(if ($fi.bench) { " · Jämförelseindex: " + (Esc $fi.bench) } else { "" }) + "</p></div>" +
-    '<p class="lead">' + (Esc $lead) + "</p>" +
-    '<dl class="figures">' + (Fig "Fondförmögenhet" (BigSek $fi.aum)) + (Fig "Förvaltningsavgift" $fee) + (Fig "Aktiv risk" (PctPlain $fi.ar)) +
-    (Fig "Standardavvikelse" (PctPlain $fi.sd)) + (Fig "Svenska aktier" (BigSek $seVal)) + "</dl>"
+  $benchT = BenchText $fi.bench
+  $content = (PageHead '<a href="/fonder/">Fonder</a>' $fi.name @("Bevaka", "Jämför", "Dela", "+ Min portfölj") ((A (CoUrl $fi.co) $fi.co) + $(if ($benchT) { " · Jämförelseindex: " + (Esc $benchT) } else { "" }))) +
+    '<dl class="figures">' + (Fig "Fondförmögenhet" (BigSek $fi.aum)) + (Fig "Förvaltningsavgift" $fee $(if ($fi.perf) { "+ prestationsbaserad avgift" } else { "" })) + (Fig "Aktiv risk" (PctPlain $fi.ar) "Avvikelse mot index, 24 mån") +
+    (Fig "Standardavvikelse" (PctPlain $fi.sd) "24 månader") + (Fig "Svenska aktier" (BigSek $seVal)) + "</dl>" +
+    '<p class="lead">' + (Esc $lead) + "</p>"
   if ($held.Count) {
     $content += (Block "Svenska innehav" (Table @("Aktie", "Innehav (mkr)", "Andel", "Förändring") $heldRows) "section-gap")
     if ($m.both) { $content += '<div class="grid-2 section-gap">' + (Block "Köpt $QL" (Table @("Aktie", "Netto (mkr)") $buyRows) "") + (Block "Sålt $QL" (Table @("Aktie", "Netto (mkr)") $sellRows) "") + "</div>" }
@@ -1006,7 +1025,7 @@ foreach ($fi in $infos) {
 
   $stats = @(@("Fondförmögenhet", (BigSek $fi.aum), "#0f1a16"), @("Avgift", $fee, "#0f1a16"), @("Svenska aktier", (BigSek $seVal), "#0f1a16"))
   $svg = if ($top3.Count) { OgSvg $fi.name "$($fi.co) · $QL" $stats "Största svenska innehav" $null ($top3 -join " · ") }
-         else { OgSvg $fi.name "$($fi.co) · $QL" $stats "Jämförelseindex" $null $(if ($fi.bench) { $fi.bench } else { "Saknas" }) }
+         else { OgSvg $fi.name "$($fi.co) · $QL" $stats "Jämförelseindex" $null $(if ($benchT) { $benchT } else { "Saknas" }) }
   $img = Image "fond-$($fi.slug)" $svg
 
   Page "fond/$($fi.slug)/" ("fond/" + [uri]::EscapeDataString($fi.id)) (PageTitle $fi.name "innehav, avgift och affärer" "fond") `
@@ -1038,9 +1057,9 @@ foreach ($c in $coList) {
   $stockRows = NewList
   foreach ($t in $topStocks) { $stockRows.Add(@((A (StockUrl $t.s) $t.s.name), (Mkr $t.v), (Num0 $t.n))) }
 
-  $content = '<div class="page-head"><div class="crumbs"><a href="/fonder/">Fonder</a> / <a href="/fondbolag/">Fondbolag</a> / ' + (Esc $c.name) + '</div><div class="title-row"><h1>' + (Esc $c.name) + "</h1></div></div>" +
-    '<p class="lead">' + (Esc $lead) + "</p>" +
+  $content = (PageHead '<a href="/fonder/">Fonder</a> / <a href="/fondbolag/">Fondbolag</a>' $c.name @("Dela") ($QL + $(if ($qMeta.prevId) { " jämfört med " + (QLabel ([string]$qMeta.prevId)) } else { "" }) + ". Affärerna avser svenska aktier.")) +
     '<dl class="figures">' + (Fig "Fonder" (Num0 $cf.Count)) + (Fig "Fondförmögenhet" (BigSek $c.aum)) + (Fig "Snittavgift" $fee) + (Fig "Svenska aktier" (BigSek $c.se)) + "</dl>" +
+    '<p class="lead">' + (Esc $lead) + "</p>" +
     (Block "Fonder" (Table @("Fond", "Förmögenhet", "Avgift") $fundRows) "section-gap")
   if ($stockRows.Count) { $content += Block "Största svenska innehav" (Table @("Aktie", "Innehav (mkr)", "Fonder") $stockRows) "section-gap" }
   $content += Source ("/#/fondbolag/" + [uri]::EscapeDataString($c.name)) "Visa bolagets köp och sälj"
@@ -1631,7 +1650,7 @@ if ($ratesLight -and $issLatest) {
     $lead = "Svenska fonder äger obligationer och certifikat från $($i.name) för $(BigSek $i.v2) ($asOf), fördelat på $(Plural $i.f2 'fond' 'fonder')."
     if ([math]::Abs($i.flow) -ge 1e6) { $lead += $(if ($i.flow -gt 0) { " Under $QL nettoköpte fonderna för $(BigSek $i.flow)." } else { " Under $QL nettosålde fonderna för $(BigSek (-$i.flow))." }) }
     if ($top.Count) { $lead += " Största ägare är " + (JoinSv $top) + "." }
-    $content = '<div class="page-head"><div class="crumbs">' + (A "/rantor/" "Makro") + " / " + (Esc $i.name) + '</div><h1>' + (Esc $i.name) + '</h1><p class="meta">' + (Esc $catName) + "</p></div>" +
+    $content = (PageHead (A "/rantor/" "Makro") $i.name @() (Esc $catName)) +
       '<p class="lead">' + (Esc $lead) + "</p>" +
       '<dl class="figures">' + (Fig "Fondernas innehav" (BigSek $i.v2)) + (Fig "Nettoköp $QL" (Colored $i.flow (BigSek $i.flow -Sign))) + (Fig "Fonder som äger" (Num0 $i.f2)) + (Fig "Värdepapper" (Num0 $i.n)) + "</dl>" +
       '<div class="grid-2 section-gap">' + (Block "Fonder som äger" (Table @("Fond", "Innehav (mkr)", "Nettoköp (mkr)") @($hRows)) "") + (Block "Värdepapper" (Table @("Värdepapper", "Innehav (mkr)", "Fonder") @($bRows)) "") + "</div>" +

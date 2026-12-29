@@ -121,6 +121,21 @@
     </div>
   </div>
 
+  <script>
+    // Rätt rader överst redan innan app.js har hämtats, så att sidan inte hoppar. market: sidor med Svenska/Globala aktier,
+    // none: sidor utan raden med kvartalet och "Utan indexfonder". app.js använder samma listor.
+    window.FF_BAR = {
+      market: { oversikt: 1, aktier: 1, fonder: 1, fondbolag: 1 },
+      none: { aterkop: 1, emissioner: 1, reaktioner: 1, bolagsrapporter: 1, forvaltare: 1, avgifter: 1, jamfor: 1, portfolj: 1, fond: 1, kassa: 1, indexandringar: 1, "blankning-norden": 1, "insyn-finland": 1, flaggningar: 1, "flaggningar-usa": 1, agare: 1, storforvaltare: 1, "insyn-usa": 1, risk: 1, insyn: 1, blankning: 1, blankare: 1, uppkop: 1, sparande: 1, rantor: 1, emittent: 1, om: 1, metod: 1, ordlista: 1, kontakt: 1, finnsinte: 1, data: 1, integritet: 1 }
+    };
+    (function () {
+      var p = (location.hash.replace(/^#\/?/, "").split("?")[0] || document.body.getAttribute("data-route") || "oversikt").split("/")[0];
+      document.body.setAttribute("data-page", p);
+      document.getElementById("marketSwitch").hidden = !window.FF_BAR.market[p];
+      if (window.FF_BAR.none[p]) document.querySelector(".subbar").style.display = "none";
+    })();
+  </script>
+
   <main id="app" class="container" tabindex="-1"></main>
 
   <footer class="site-footer">
