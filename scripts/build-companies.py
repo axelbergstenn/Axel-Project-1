@@ -2600,36 +2600,73 @@ def text_period(pub_date, body):
     return max(counts, key=lambda x: (counts[x], x)).isoformat()[:7]
 
 
-def fixed_quarter(r):
-    """Kvartalssiffrorna med rätt period: för brutna räkenskapsår ("Q1 2026/2027") gäller textens datum, inte rubrikens
-    kvartalsnummer, om rubriken inte själv anger månaderna ("Första kvartalet, maj–juli 2026/27")."""
-    q = r.get("q")
-    if not q or not r.get("tp") or not SPLIT_YEAR.search(r.get("title") or "") or MONTH_RANGE.search((r.get("title") or "").lower()):
-        return q
-    return dict(q, p=r["tp"]) if r["tp"] != q.get("p") else q
+# "september 2026-november 2026" och "1 augusti 2026 – 31 oktober 2026": som MONTH_RANGE, men med årtal emellan
+TITLE_SPAN = re.compile(r"\b(?:jan|feb|mar|apr|maj|may|jun|jul|aug|sep|okt|oct|nov|dec)[a-zé]*\.?\s*(?:20\d\d)?\s*(?:[-–—]|till\b)\s*(?:\d{1,2}\s)?"
+                        r"(jan|feb|mar|apr|maj|may|jun|jul|aug|sep|okt|oct|nov|dec)", re.I)
+QUARTER_NO = re.compile(r"\b(?:q|kv\.?|kvartal)\s?([1-4])\b|\b(första|andra|tredje|fjärde) kvartalet|\b(bokslutskommuniké|year-end)|\b(halvårsrapport)"
+                        r"|\bdelårsrapport (i{1,3})\b|\bdelårsrapport ([1-3]) (?=20\d\d)|\b(tre|sex|nio)månadersrapport")
 
 
-def report_period(r):
-    """Rapportens period ("2026-09"): ur kvartalssiffrorna, annars ur rubriken och datumet."""
-    split = SPLIT_YEAR.search(r.get("title") or "") and not MONTH_RANGE.search((r.get("title") or "").lower())
-    if split:
-        return r.get("tp")  # brutet räkenskapsår: bara textens datum går att lita på
-    q = r.get("q")
-    if q and q.get("p"):
-        return q["p"]
-    e = period_end(r["date"], None, r.get("title"))
-    return e.isoformat()[:7] if e else None
+def quarter_no(title):
+    """Kvartalets nummer i räkenskapsåret enligt rubriken: "Q2", "tredje kvartalet", "Delårsrapport I", "niomånadersrapport"."""
+    q = QUARTER_NO.search((title or "").lower())
+    if not q:
+        return None
+    num, word, year_end, half, roman, plain, months = q.groups()
+    if num or plain:
+        return int(num or plain)
+    if word or months:
+        return {"första": 1, "andra": 2, "tredje": 3, "fjärde": 4, "tre": 1, "sex": 2, "nio": 3}[word or months]
+    return 4 if year_end else 2 if half else len(roman)
+
+
+def split_year(title):
+    """Brutet räkenskapsår i rubriken: "2026/2027", "2026/27" eller "26/27"."""
+    if SPLIT_YEAR.search(title or ""):
+        return True
+    return any((int(a) + 1) % 100 == int(b) for a, b in re.findall(r"\bq[1-4] (\d\d)/(\d\d)\b", (title or "").lower()))
+
+
+def report_period(r, fy=None):
+    """Rapportens period ("2026-09"), eller None när den inte går att veta. fy är månaden då bolagets räkenskapsår slutar
+    (ur årsredovisningen). I tur och ordning: månaderna i rubriken, kvartalets nummer räknat från räkenskapsårets slut,
+    datumen i pressmeddelandets text (brutna räkenskapsår) och sist kvartalssiffrornas egen period."""
+    title, pub = r.get("title") or "", dt.date.fromisoformat(r["date"])
+    split, n, own = split_year(title), quarter_no(title), (r.get("q") or {}).get("p")
+    span = TITLE_SPAN.findall(title)
+    month = MONTH_NO[span[-1].lower()] if span else (fy + 3 * n - 1) % 12 + 1 if fy and n else None
+    if month:
+        # månadsskiftet närmast före publiceringen
+        p = "%04d-%02d" % (pub.year if month < pub.month else pub.year - 1, month)
+    elif split and r.get("tp"):
+        p = r["tp"]
+    else:
+        e = period_end(r["date"], None, title)
+        e = e.isoformat()[:7] if e else None
+        # Ur rubriken blir "Q1 2026/2027" januari–mars. Tabellens egen kolumnrubrik går att lita på, och skiljer sig då från den.
+        p = own if own and not (split and own == e) else None if split else e
+    # En rapport kommer inom tre månader, en bokslutskommuniké någon gång senare. Ligger perioden längre bort är den fel läst
+    # (till exempel ett brutet räkenskapsår som inte syns i rubriken).
+    if p and not 0 < pub.year * 12 + pub.month - month_index(p) <= (5 if n == 4 else 3):
+        return None
+    return p
+
+
+def fixed_quarter(r, fy=None):
+    """Kvartalssiffrorna med rätt period (se report_period). Utan säker period visas de inte."""
+    p = report_period(r, fy)
+    return dict(r["q"], p=p) if p else None
 
 
 def month_index(p):
     return int(p[:4]) * 12 + int(p[5:7])
 
 
-def kpi_doc(reps, group, cur):
+def kpi_doc(reps, group, cur, fy=None):
     """Nyckeltalen på aktiesidan: senaste värdet per mått och värdena ur tidigare rapporter som en tidsserie.
     reps är bolagets rapporter, nyast först. Produktionsraderna visas bara när två rapporter i följd stämmer med
     varandra: förra rapportens tal står som jämförelsetal i nästa rapport."""
-    per = [(report_period(r), u, r) for u, r in reps if r.get("kpi")]
+    per = [(report_period(r, fy), u, r) for u, r in reps if r.get("kpi")]
     per = [x for x in per if x[0]]
     if not per or days_since(per[0][2]["date"]) > 200:
         return None
@@ -3827,7 +3864,10 @@ def main():
         if m["report"] and ((m["report"].get("fin") or {}).get("rev", [None])[0] or (m["report"].get("fin") or {}).get("net", [None])[0]):
             fin = m["report"]["fin"]
             annual_rev = (m["report"]["cur"], (fin.get("rev") or [None])[0], (fin.get("net") or [None])[0])
-        checked = {u: sane_quarter(fixed_quarter(r), annual_rev) for u, r in m["reps"] if r.get("q")}
+        # Månaden då räkenskapsåret slutar, så att "Q2" får rätt månader för bolag med brutet räkenskapsår
+        fy = int(m["report"]["end"][5:7]) if m["report"] and m["report"].get("end") else None
+        periods = {u: fixed_quarter(r, fy) for u, r in m["reps"] if r.get("q")}
+        checked = {u: sane_quarter(q, annual_rev) if q else None for u, q in periods.items()}
         # Alltid den senaste rapporten. Gick dess siffror inte att bekräfta visas den ändå (rubrik, händelser, vd:ns ord,
         # utsikter och länken), utan siffror, och aldrig en äldre rapport i stället.
         latest = m["recent"][0] if m["recent"] else None
@@ -3836,7 +3876,7 @@ def main():
             if checked.get(u):
                 q = dict(checked[u], title=r["title"], date=r["date"], url=u)
             else:
-                p = report_period(r)
+                p = report_period(r, fy)
                 q = {"p": p, "m": 3, "cur": (m["report"] or {}).get("cur") or "SEK", "title": r["title"], "date": r["date"], "url": u, "noNumbers": True}
                 if not p:
                     q.pop("p")
@@ -3873,7 +3913,7 @@ def main():
         if group:
             kcur = doc["q"]["cur"] if doc.get("q") else (m["report"] or {}).get("cur") or "SEK"
             try:
-                kpi = kpi_doc(m["reps"], group, kcur)
+                kpi = kpi_doc(m["reps"], group, kcur, fy)
             except Exception as e:
                 # ett fel i nyckeltalen ska aldrig stoppa resten av bolagsfakta
                 print("  %s: nyckeltalen gick inte att bygga (%r)" % (isin, e))
