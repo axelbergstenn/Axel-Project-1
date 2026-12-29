@@ -109,6 +109,10 @@
   }
   function pctPlain(v, digits) { return v == null ? "–" : (digits === 2 ? nf2 : nf1).format(v) + " %"; }
   function int(v) { return nf0.format(v || 0); }
+  // Emittentens namn utan kupongen ("PepsiCo Inc .7500%") och Bloombergs "/The". Samma som IssuerName i build-pages.ps1
+  function issuerName(n) { return String(n || "").replace(/\s+\.\d{3,4}%$/, "").replace(/\/The$/i, "").replace(/^Oresundsbro/, "Öresundsbro"); }
+  // "107 fonder", och "ingen fond längre" när alla har sålt
+  function fundsLeft(n) { return n ? nFunds(n) : "ingen fond längre"; }
   function nFunds(n) { return int(n) + (n === 1 ? " fond" : " fonder"); }
   function cls(v) { return v > 0 ? "pos" : v < 0 ? "neg" : ""; }
   function quarterLabel(id) { return id ? "Q" + id.slice(5) + " " + id.slice(0, 4) : ""; }
@@ -166,7 +170,7 @@
   // Talet och enheten, kvartalet och året samt dagen och månaden bryts aldrig isär över två rader (bara i texten, inte i attribut)
   function keepUnits(html) {
     return html.replace(/>[^<]+/g, function (t) {
-      return t.replace(/(\d) (%|kr|mkr|mdkr|mdr|mn|p\.e\.|procent|år|dagar|januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december)(?![a-zåäö])/g, "$1\u00a0$2")
+      return t.replace(/(\d)–(?=\d)/g, "$1\u2060–\u2060").replace(/(\d) (%|kr|mkr|mdkr|mdr|mn|p\.e\.|procent|år|dagar|januari|februari|mars|april|maj|juni|juli|augusti|september|oktober|november|december)(?![a-zåäö])/g, "$1\u00a0$2")
         .replace(/\b(Q[1-4]) (20\d\d)/g, "$1\u00a0$2");
     });
   }
@@ -478,7 +482,7 @@
       return (link ? '<tr class="rl">' : "<tr>") + tds + "</tr>";
     }).join("");
     if (!rows.length) body = '<tr><td class="empty" colspan="' + cols.length + '">' + (opts.empty || "Inga rader.") + "</td></tr>";
-    return '<div class="table-wrap"><table><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table></div>" +
+    return keepUnits('<div class="table-wrap"><table><thead><tr>' + head + "</tr></thead><tbody>" + body + "</tbody></table></div>") +
       moreBtn +
       (opts.csv && rows.length ? '<button type="button" class="csv-btn" data-csv="' + esc(key) + '">Ladda ner som CSV (Excel)</button>' : "");
   }
@@ -7274,7 +7278,7 @@
           totals: { v1: raw.totals[0], v2: raw.totals[1], flow: raw.totals[2], matured: raw.totals[3] } };
         raw.cats.forEach(function (c) { r.cats[c[0]] = { v1: c[1], v2: c[2], flow: c[3] }; });
         raw.issuers.forEach(function (x) {
-          var o = { key: x[0], name: x[1], cat: x[2], sector: x[3], country: x[4], v1: x[5], v2: x[6], flow: x[7], matured: x[8], f1: x[9], f2: x[10], n: x[11] };
+          var o = { key: x[0], name: issuerName(x[1]), cat: x[2], sector: x[3], country: x[4], v1: x[5], v2: x[6], flow: x[7], matured: x[8], f1: x[9], f2: x[10], n: x[11] };
           r.issuers.push(o); r.byKey[o.key] = o;
         });
         raw.funds.forEach(function (x) {
@@ -7415,7 +7419,7 @@
     // Kreditflöden
     var flowCols = function () {
       return [
-        { key: "n", label: "Emittent", align: "l", cls: "name", cell: function (i) { return '<a href="' + issuerHref(i.key) + '">' + esc(i.name) + '</a><span class="sub">' + esc(CAT_LABEL[i.cat]) + " · " + int(i.f2) + " fonder</span>"; } },
+        { key: "n", label: "Emittent", align: "l", cls: "name", cell: function (i) { return '<a href="' + issuerHref(i.key) + '">' + esc(i.name) + '</a><span class="sub">' + esc(CAT_LABEL[i.cat]) + " · " + fundsLeft(i.f2) + "</span>"; } },
         { key: "f", label: "Netto (mkr)", cell: function (i) { return '<span class="' + cls(i.flow) + '">' + mkr(i.flow, true) + "</span>"; } },
         { key: "v", label: "Innehav (mkr)", hideSm: true, cell: function (i) { return mkr(i.v2); } }
       ];
@@ -7474,7 +7478,7 @@
       return !q || i.name.toLowerCase().indexOf(q) >= 0;
     });
     var cols = [
-      { key: "n", label: "Emittent", align: "l", cls: "name", cell: function (i) { return '<a href="' + issuerHref(i.key) + '">' + esc(i.name) + '</a><span class="sub show-sm">' + esc(CAT_LABEL[i.cat]) + " · " + int(i.f2) + " fonder</span>"; }, value: function (i) { return i.name; } },
+      { key: "n", label: "Emittent", align: "l", cls: "name", cell: function (i) { return '<a href="' + issuerHref(i.key) + '">' + esc(i.name) + '</a><span class="sub show-sm">' + esc(CAT_LABEL[i.cat]) + " · " + fundsLeft(i.f2) + "</span>"; }, value: function (i) { return i.name; } },
       { key: "c", label: "Kategori", align: "l", hideSm: true, cell: function (i) { return catName(i.cat); }, value: function (i) { return CAT_LABEL[i.cat]; }, csv: function (i) { return CAT_LABEL[i.cat]; } },
       { key: "v", label: "Innehav (mkr)", cell: function (i) { return mkr(i.v2); }, value: function (i) { return i.v2; } },
       { key: "f", label: "Nettoköp (mkr)", cell: function (i) { return '<span class="' + cls(i.flow) + '">' + mkr(i.flow, true) + "</span>"; }, value: function (i) { return i.flow; } },

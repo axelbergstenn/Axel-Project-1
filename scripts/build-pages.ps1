@@ -178,6 +178,8 @@ function PageHead($crumbs, [string]$name, $buttons, $meta) {
     $(if ($buttons) { '<div class="actions wait" aria-hidden="true">' + ((@($buttons) | ForEach-Object { '<span class="btn">' + $_ + "</span>" }) -join "") + "</div>" } else { "" }) + "</div>" +
     $(if ($meta) { '<p class="meta">' + $meta + "</p>" } else { "" }) + "</div>"
 }
+# Emittentens namn utan kupongen, samma som issuerName i app.js
+function IssuerName([string]$n) { return ($n -replace '\s+\.\d{3,4}%$', '' -replace '(?i)/The$', '' -replace '^Oresundsbro', 'Öresundsbro') }
 # "Jämförelseindex saknas" och liknande i fondernas rapporter
 function BenchText([string]$b) { if (-not $b -or $b -match '(?i)saknas|ej till|inget|^[\s\-–.]*$|^n/?a$') { return "" }; return $b }
 function Block($title, $inner, $cls) { return '<section class="block ' + $cls + '"><div class="block-head"><h2>' + $title + "</h2></div>" + $inner + "</section>" }
@@ -1626,7 +1628,7 @@ if ($gl) {
 $ratesLight = if (Test-Path (Join-Path $DataDir "$Q-rates.json")) { ReadJson "$Q-rates.json" } else { $null }
 if ($ratesLight -and $issLatest) {
   $RateCat = [ordered]@{ bostad = "Bostadsobligationer"; stat = "Svenska staten"; kommun = "Kommuner och regioner"; bank = "Banker"; fastighet = "Fastighetsbolag"; foretag = "Övriga företag"; utland = "Utländska stater och utvecklingsbanker" }
-  $rIss = @($ratesLight.issuers | ForEach-Object { [pscustomobject]@{ key = [string]$_[0]; name = [string]$_[1]; cat = [string]$_[2]; v1 = [double]$_[5]; v2 = [double]$_[6]; flow = [double]$_[7]; f1 = [int]$_[9]; f2 = [int]$_[10]; n = [int]$_[11] } })
+  $rIss = @($ratesLight.issuers | ForEach-Object { [pscustomobject]@{ key = [string]$_[0]; name = (IssuerName ([string]$_[1])); cat = [string]$_[2]; v1 = [double]$_[5]; v2 = [double]$_[6]; flow = [double]$_[7]; f1 = [int]$_[9]; f2 = [int]$_[10]; n = [int]$_[11] } })
   $rTot = [double]$ratesLight.totals[1]; $rFlow = [double]$ratesLight.totals[2]
   $issPages = @($rIss | Where-Object { $_.v2 -ge 300e6 } | Sort-Object v2 -Descending)
   $issUrl = @{}; foreach ($i in $issPages) { $issUrl[$i.key] = "/emittent/$($i.key)/" }
