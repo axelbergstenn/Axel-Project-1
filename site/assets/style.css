@@ -464,7 +464,7 @@ main { padding-top: 0; padding-bottom: 72px; outline: none; min-height: 60vh; }
 .page-head .title-row + .meta { max-width: none; }
 .page-head .lead { margin-top: 2px; text-wrap: balance; }
 .crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: var(--fs-label); color: var(--fg-muted); }
-.crumbs a { color: var(--fg-muted); }
+.crumbs a { color: var(--fg-muted); margin: -12px -4px; padding: 12px 4px; } /* större tryckyta utan att raden blir högre */
 .crumbs a:hover { color: var(--link); }
 .crumb-sep { width: 6px; height: 6px; border-top: 1.5px solid var(--border-strong); border-right: 1.5px solid var(--border-strong); transform: rotate(45deg); margin: 0 2px; }
 .title-row { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; }
@@ -833,8 +833,8 @@ a.btn { color: var(--fg); }
 /* Ett skogsgrönt band i full bredd: kvartalets rubrik till vänster, de största köpen och säljen till höger.
    Kvartal-symbolen ligger stor och svag i bakgrunden. */
 .rep-card { position: relative; padding: 30px 0 44px; color: var(--navy-fg); border-image: conic-gradient(var(--hero-bg) 0 0) fill 0 / / 0 100vw; }
-.rep-card::before { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: min(680px, 62%); pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%235fd3a2' fill-opacity='.09' d='M17.5 2.08A14 14 0 0 1 29.92 14.5H17.5Z'/%3E%3Cpath fill='%23fff' fill-opacity='.035' d='M29.92 17.5A14 14 0 0 1 17.5 29.92V17.5ZM14.5 29.92A14 14 0 0 1 2.08 17.5H14.5ZM2.08 14.5A14 14 0 0 1 14.5 2.08V14.5Z'/%3E%3C/svg%3E") no-repeat right -190px top -150px / 860px 860px; }
+.rep-card::before { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: min(760px, 62%); pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%235fd3a2' fill-opacity='.09' d='M17.5 2.08A14 14 0 0 1 29.92 14.5H17.5Z'/%3E%3Cpath fill='%23fff' fill-opacity='.035' d='M29.92 17.5A14 14 0 0 1 17.5 29.92V17.5ZM14.5 29.92A14 14 0 0 1 2.08 17.5H14.5ZM2.08 14.5A14 14 0 0 1 14.5 2.08V14.5Z'/%3E%3C/svg%3E") no-repeat center / 113% auto; }
 .rep-card > * { position: relative; }
 .rc-top { display: flex; align-items: center; justify-content: space-between; gap: 10px 20px; flex-wrap: wrap; margin-bottom: 34px; padding-bottom: 14px; border-bottom: 1px solid var(--navy-line); }
 .rc-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px 72px; align-items: start; }
@@ -950,7 +950,7 @@ a.btn { color: var(--fg); }
 .mv-h::before { content: ""; width: 8px; height: 8px; border-radius: var(--radius-xs); background: var(--navy-pos); }
 .mv-col + .mv-col .mv-h::before { background: var(--navy-neg); }
 .mv-list { list-style: none; margin: 0; padding: 0; display: grid; }
-.mv-list li { display: grid; grid-template-columns: minmax(0, 11em) minmax(0, 1fr) 6.2em; align-items: center; gap: 14px; font-size: var(--fs-body); padding: 8px 0; border-bottom: 1px solid var(--navy-line); }
+.mv-list li { display: grid; grid-template-columns: minmax(0, 12.5em) minmax(0, 1fr) 6.2em; align-items: center; gap: 14px; font-size: var(--fs-body); padding: 8px 0; border-bottom: 1px solid var(--navy-line); }
 .mv-list a { color: var(--on-navy); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mv-list a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .mv-bar { display: block; height: 10px; }
@@ -1621,6 +1621,8 @@ a.term:hover { color: var(--link); border-bottom-style: solid; }
 /* Menyraden: på smalare skärmar döljs Fonder och Rapporter (de finns i Meny) */
 
 @media (max-width: 1200px) {
+  /* Raden bryts inte när reglaget slås på: det säger samma sak som märket */
+  .subbar:has(#marketSwitch:not([hidden])) .filter-on { display: none; }
   .topbar-inner { gap: 18px; }
   .mainnav a { padding: 0 8px; }
   .mainnav a::after { left: 8px; right: 8px; }
@@ -1637,7 +1639,7 @@ a.term:hover { color: var(--link); border-bottom-style: solid; }
   .rc-title { font-size: var(--fs-d3); }
   .page-head > h1, .title-main h1 { font-size: var(--fs-d2); }
   .rc-movers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 32px; }
-  .mv-list li { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) 5.8em; }
+  .mv-list li { grid-template-columns: minmax(0, 1fr) minmax(3.4em, 0.24fr) 5.6em; gap: 10px; }
   .about-card { grid-template-columns: minmax(0, 1fr); }
   .story-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .highlights.hl-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1651,6 +1653,7 @@ a.term:hover { color: var(--link); border-bottom-style: solid; }
   .search-btn-text, .search-btn kbd { display: none; }
 }
 @media (max-width: 1000px) {
+  .sum-held { display: none; }
   .menu-label { display: none; }
   .menu-btn { width: 38px; padding: 0; justify-content: center; }
   .mega-inner { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 28px; }
@@ -1662,7 +1665,8 @@ a.term:hover { color: var(--link); border-bottom-style: solid; }
   .mainnav { gap: 0; }
   .mainnav a { padding: 0 8px; font-size: var(--fs-ui); }
   .mainnav a::after { left: 8px; right: 8px; }
-  .sum-held { display: none; }
+  /* Raden med marknadsvalet får plats på en rad: nettoköpet står ändå på sidan */
+  .subbar:has(#marketSwitch:not([hidden])) .sum-net { display: none; }
   /* Om ligger i menyn, så att raden får luft bredvid knapparna */
   .mainnav > [data-nav="om"], .mainnav > .nav-dd:has(> [data-nav="om"]) { display: none; }
   .nav-dd-menu.cols { width: min(calc(var(--dd-cols) * 230px), calc(100vw - 320px)); }

@@ -2550,34 +2550,72 @@ try {
     for ($k = $fmo.Count - 1; $k -ge 0; $k--) { if ($null -ne $ser[$k]) { $front.Add('"savings":[' + (J ([string]$fmo[$k])) + "," + ([double]$ser[$k][0]).ToString("0.#", $Inv) + "]"); break } }
   }
 } catch { }
-$front.Add('"built":' + (J (Get-Date -Format "yyyy-MM-dd HH:mm")))
+$frontBuilt = Get-Date -Format "yyyy-MM-dd HH:mm"
+$front.Add('"built":' + (J $frontBuilt))
 Save "data/front.json" ("{" + ($front -join ",") + "}")
 
 # Startsidan och 404
 $introCont = @($cur.stocks | Where-Object { $_.price -and $null -ne $_.netFlow })
 $introBuys = @($introCont | Where-Object { $_.flow -gt 0 } | Sort-Object flow -Descending)
 $introSells = @($introCont | Where-Object { $_.flow -lt 0 } | Sort-Object flow)
-# Samma markup som reportCard() i app.js, så att sidan inte hoppar när appen tar över
+# Samma ordning, markup och texter som viewOverview() i app.js (reportCard, quickLinks och aboutCard), så att startsidan
+# ser likadan ut före och efter att appen har laddats. Ändra på båda ställena.
 $repOpts = (@($index.quarters | ForEach-Object { '<a href="/rapport/' + (ReportSlug ([string]$_.id)) + '/">' + (QLabel ([string]$_.id)) + '</a>' })) -join " · "
+$hmBuy = @($introBuys | Select-Object -First 5); $hmSell = @($introSells | Select-Object -First 5)
+$hmMax = 1.0
+if ($hmBuy.Count) { $hmMax = [double]$hmBuy[0].flow }
+if ($hmSell.Count -and -[double]$hmSell[0].flow -gt $hmMax) { $hmMax = -[double]$hmSell[0].flow }
+function HomeMovers($title, $rows, $kind) {
+  $li = foreach ($s in $rows) {
+    $w = [math]::Max(2.0, [math]::Abs([double]$s.flow) / $hmMax * 100)
+    '<li><a href="' + (StockUrl $s) + '">' + (Esc $s.name) + '</a><span class="mv-bar ' + $kind + '"><i style="width:' + $w.ToString("0.0", $Inv) + '%"></i></span><span class="mv-v">' + (BigSek $s.flow -Sign) + '</span></li>'
+  }
+  return '<div class="mv-col"><h2 class="mv-h">' + $title + '</h2><ol class="mv-list">' + (@($li) -join "") + '</ol></div>'
+}
+function HomeTile($href, $title, $value, $desc) {
+  return '<a class="ql" href="' + $href + '"><span class="ql-t">' + $title + '</span><span class="ql-v">' + $value + '</span><span class="ql-d">' + $desc + '</span></a>'
+}
+$hmSec = @{}
+foreach ($s in $introCont) { if ($s.sector -and $s.sector -ne "Övrigt") { $hmSec[$s.sector] = [double]$hmSec[$s.sector] + $s.flow } }
+$hmTop = @($hmSec.Keys | Sort-Object { $hmSec[$_] } -Descending)[0]
+$hmShort = if ($sh) { @($sh.aggregate | Sort-Object { -[double]$_[2] })[0] } else { $null }
+$hmNext = if ([int]$Q.Substring(5) -eq 4) { "Q1 " + ([int]$Q.Substring(0, 4) + 1) } else { "Q" + ([int]$Q.Substring(5) + 1) + " " + $Q.Substring(0, 4) }
+$hmStamp = [regex]::Match($frontBuilt, '^\d{4}-(\d\d)-(\d\d) (.+)$')
+$hmStampText = "" + [int]$hmStamp.Groups[2].Value + " " + @("jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec")[[int]$hmStamp.Groups[1].Value - 1] + " " + $hmStamp.Groups[3].Value
 $about = '<section class="about-card" aria-label="Om Fondinsyn"><div class="ac-text"><h2>Vad är Fondinsyn?</h2>' +
-  '<p>Fondinsyn visar vad svenska fonder köper och säljer. Varje kvartal rapporterar fondbolagen alla sina innehav till Finansinspektionen. ' +
-  'Vi jämför kvartalen och räknar ut vad som köpts och sålts per aktie, fond och fondbolag, och lägger till insynshandel, blankning, fondsparande och räntor. ' +
-  'Gratis och oberoende. <a href="/#/om">Så funkar det</a></p></div><dl class="ac-freq">' +
+  '<p>Fondinsyn följer svenska aktier ur flera vinklar: vad fonderna köper och säljer, vad bolagens insiders gör, hur mycket som blankas och vad bolagen själva rapporterar. ' +
+  'Fondernas affärer kommer från innehaven som fondbolagen rapporterar till Finansinspektionen varje kvartal. ' +
+  'All data kommer från officiella källor. Gratis och oberoende. <a href="/#/om">Så fungerar det</a></p></div><dl class="ac-freq">' +
   '<div><dt>Fondernas innehav</dt><dd>Varje kvartal</dd><span>Finansinspektionen</span></div>' +
   '<div><dt>Insynshandel och blankning</dt><dd>Varje dag</dd><span>Finansinspektionen</span></div>' +
   '<div><dt>Fondsparandet</dt><dd>Varje månad</dd><span>Fondbolagens förening</span></div>' +
-  '<div><dt>Räntor och avkastning</dt><dd>Dag och vecka</dd><span>Riksbanken, Pensionsmyndigheten</span></div></dl></section>'
-$intro = $about + '<section class="rep-card"><div class="rc-main"><p class="kicker">Kvartalsrapport ' + $QL + '</p>' +
-  '<a class="rc-title" href="/rapport/' + (ReportSlug $Q) + '/">' + (Esc (QuarterHeadline $introCont $introBuys $introSells)) + '</a>' +
-  '<p class="rc-meta">Nettoköp svenska aktier <b class="' + (SignClass $tNet) + '">' + (BigSek $tNet -Sign) + '</b> · ' + (Num0 $tFunds) + ' fonder · innehaven den ' + $asOf + '</p>' +
-  '<p class="rc-meta">Alla rapporter: ' + $repOpts + '</p></div></section>'
+  '<div><dt>Räntor och avkastning</dt><dd>Dag och vecka</dd><span>Riksbanken, Pensionsmyndigheten</span></div></dl>' +
+  '<p class="ac-stamp">Senast uppdaterad ' + $hmStampText + '</p></section>'
+$intro = '<section class="rep-card" aria-label="Kvartalsrapporten"><div class="rc-top"><p class="kicker">Kvartalsrapporten för ' + $QL + ', svenska aktier</p>' +
+  '<div class="rc-controls" role="group" aria-label="Välj kvartal och marknad"><select class="select-sm" id="repQ" aria-label="Kvartal">' +
+  ((@($index.quarters | ForEach-Object { '<option value="' + (Esc ([string]$_.id)) + '"' + $(if ([string]$_.id -eq $Q) { ' selected' } else { '' }) + '>' + (QLabel ([string]$_.id)) + '</option>' })) -join "") + '</select>' +
+  '<div class="seg" role="group" aria-label="Marknad i rapporten"><button type="button" class="seg-btn" data-rep-pick="se" aria-pressed="true">Sverige</button><button type="button" class="seg-btn" data-rep-pick="world" aria-pressed="false">Globalt</button></div></div></div>' +
+  '<div class="rc-body"><div class="rc-main">' +
+  '<a class="rc-title rc-web-link" href="/rapport/' + (ReportSlug $Q) + '/">' + (Esc (QuarterHeadline $introCont $introBuys $introSells)) + '</a>' +
+  '<p class="rc-meta">Fonderna ' + $(if ($tNet -lt 0) { 'nettosålde' } else { 'nettoköpte' }) + ' svenska aktier för <b>' + (BigSek ([math]::Abs($tNet))) + '</b>. ' + (Num0 $tFunds) + $NB + 'fonder, innehaven den ' + $asOf + '.</p>' +
+  '<span class="rc-go"><a class="btn btn-primary" id="repGo" href="/rapport/' + (ReportSlug $Q) + '/">Läs rapporten</a></span>' +
+  '<p class="rc-next">' + $hmNext + ' läggs in automatiskt samma dag som Finansinspektionen publicerar det.</p></div>' +
+  '<div class="rc-movers">' + (HomeMovers "Mest köpta" $hmBuy "pos") + (HomeMovers "Mest sålda" $hmSell "neg") + '</div></div></section>' +
+  '<nav class="quick rail" aria-label="Genvägar">' +
+  (HomeTile "/aktier/" "Aktier" (Colored $tNet (BigSek $tNet -Sign)) ("fondernas nettoköp i " + (Num0 $tHeld) + " svenska aktier")) +
+  $(if ($hmTop -and $hmSec[$hmTop] -gt 0) { HomeTile ("/sektor/" + (Slug $hmTop) + "/") "Sektorer" (Esc $hmTop) ("mest köpta sektorn, " + (BigSek $hmSec[$hmTop] -Sign)) } else { "" }) +
+  $(if ($insider) { HomeTile "/insyn/" "Insynshandel" (BigSek $b30) "insiders köp de senaste 30 dagarna" } else { HomeTile "/insyn/" "Insynshandel" "Insyn" "insiders köp och sälj i sina egna bolag" }) +
+  $(if ($hmShort) { HomeTile "/blankning/" "Blankning" ((Fmt $hmShort[2] 1) + " %") ("mest blankad: " + (Esc ((Pretty $hmShort[0]) -replace '\s*\(publ\.?\)\s*$', '' -creplace '\s+AB$', ''))) } else { HomeTile "/blankning/" "Blankning" "Blankning" "vilka aktier som blankas" }) +
+  (HomeTile "/rapport/" "Kvartalsrapporter" $QL "alla kvartal, som webbsida och PDF") +
+  (HomeTile "/fonder/" "Fonder" (Num0 $infoById.Count) "fonder med innehav, avgifter och avkastning") + '</nav>' + $about
 if ($WriteHome) {
   $cont = @($pageStocks | Where-Object { $null -ne $_.netFlow -and $_.price })
   $rowsB = NewList; foreach ($s in @($cont | Where-Object { $_.flow -gt 0 } | Sort-Object flow -Descending | Select-Object -First 15)) { $rowsB.Add(@((A (StockUrl $s) $s.name), (Colored $s.flow (Mkr $s.flow -Sign)), (Num0 $s.f2))) }
   $rowsS = NewList; foreach ($s in @($cont | Where-Object { $_.flow -lt 0 } | Sort-Object flow | Select-Object -First 15)) { $rowsS.Add(@((A (StockUrl $s) $s.name), (Colored $s.flow (Mkr $s.flow -Sign)), (Num0 $s.f2))) }
   $homeContent = '<h1 class="visually-hidden">Fondinsyn: vad svenska fonder köper och säljer</h1>' + $intro + '<div class="grid-2 section-gap">' + (Block "Störst nettoköp $QL" (Table @("Aktie", "Nettoköp (mkr)", "Fonder") $rowsB) "") +
     (Block "Störst nettosälj $QL" (Table @("Aktie", "Nettoköp (mkr)", "Fonder") $rowsS) "") + "</div>" +
-    '<p class="desc section-gap"><a href="/rapport/' + (ReportSlug $Q) + '/">Kvartalsrapport ' + $QL + '</a> · <a href="/aktier/">Alla aktier</a> · <a href="/fonder/">Alla fonder</a> · <a href="/fondbolag/">Alla fondbolag</a> · <a href="/ordlista/">Ordlista</a></p>'
+    '<p class="desc section-gap"><a href="/rapport/' + (ReportSlug $Q) + '/">Kvartalsrapport ' + $QL + '</a> · <a href="/aktier/">Alla aktier</a> · <a href="/fonder/">Alla fonder</a> · <a href="/fondbolag/">Alla fondbolag</a> · <a href="/ordlista/">Ordlista</a></p>' +
+    '<p class="desc">Alla kvartalsrapporter: ' + $repOpts + '</p>'
   # Webbplatsen och datan som dataset (syns i Google Dataset Search)
   $first = if ($hist) { [string]$hist.quarters[0] } else { $Q }
   $qEnd = @{ "1" = "03-31"; "2" = "06-30"; "3" = "09-30"; "4" = "12-31" }

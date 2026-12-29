@@ -708,7 +708,7 @@
       var sells = cont.filter(function (s) { return s.flow < 0; }).sort(function (a, b) { return a.flow - b.flow; });
       var t = cd.ds.totals, net = t.buy + t.sell;
       body = '<a class="rc-title rc-web-link" href="' + reportHref(pq) + '">' + esc(quarterHeadline(cont, buys, sells)) + "</a>" +
-        '<p class="rc-meta">Fonderna ' + (net < 0 ? "nettosålde " : "nettoköpte ") + (world ? "globala" : "svenska") + " aktier för <b>" + bigSek(Math.abs(net)) + "</b>. " + int(t.funds) + " fonder" + (state.excludeIndex ? " utan indexfonder" : "") + ", innehaven den " + dateText(cd.meta.curr) + ".</p>";
+        '<p class="rc-meta">Fonderna ' + (net < 0 ? "nettosålde " : "nettoköpte ") + (world ? "globala" : "svenska") + " aktier för <b>" + bigSek(Math.abs(net)) + "</b>. " + int(t.funds) + "\u00a0fonder" + (state.excludeIndex ? " utan indexfonder" : "") + ", innehaven den " + dateText(cd.meta.curr) + ".</p>";
       movers = topMovers(buys.slice(0, 5), sells.slice(0, 5));
     } else {
       body = (failed("se-" + pq) || failed("world-" + pq)) ? '<p class="rc-meta">Rapporten kunde inte laddas. Ladda om sidan för att försöka igen.</p>' :
@@ -8056,8 +8056,8 @@
     if (!ds) { $("summary").innerHTML = head; return; }
     var t = ds.totals;
     $("summary").innerHTML = head + " · <b>" + int(t.funds) + "</b> fonder" + (state.excludeIndex ? ' <span class="filter-on">utan indexfonder</span>' : "") +
-      '<span class="sum-held"> · <b>' + int(t.held) + "</b> " + marketWord() + " aktier</span> · Nettoköp <b class=\"" +
-      cls(t.buy + t.sell) + "\">" + bigSek(t.buy + t.sell, true) + "</b>";
+      '<span class="sum-held"> · <b>' + int(t.held) + "</b> " + marketWord() + ' aktier</span><span class="sum-net"> · Nettoköp <b class="' +
+      cls(t.buy + t.sell) + '">' + bigSek(t.buy + t.sell, true) + "</b></span>";
     footerStamp();
     document.querySelectorAll("[data-market]").forEach(function (b) {
       if (b.closest("#marketSwitch")) b.setAttribute("aria-pressed", String(b.getAttribute("data-market") === state.market));
