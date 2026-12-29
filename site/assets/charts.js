@@ -156,13 +156,15 @@
   // x-etiketter: årtal vid första kvartalet (p.q = "2026Q1") eller första månaden (p.m = "2026-01") varje år.
   // Med få månader visas också april, juli och oktober.
   function yearLabels(g, points, xAt, y, w) {
-    var every = w < 420 ? 2 : 1, n = 0;
+    // Vartannat årtal bara när alla inte får plats
+    var years = points.filter(function (p) { return (p.q && p.q.slice(5) === "1") || (p.m && p.m.slice(5) === "01"); }).length;
+    var every = w < 420 && years * 48 > w ? 2 : 1, n = 0;
     var months = points.length <= 30 && points.some(function (p) { return p.m; });
     points.forEach(function (p, i) {
       var key = p.q ? p.q.slice(5) : p.m ? p.m.slice(5) : "";
       if (key === "1" || key === "01") {
         if (n++ % every === 0) text(g, xAt(i), y, (p.q || p.m).slice(0, 4), "c-axis c-axis-year", "middle");
-      } else if (months && w >= 420 && (key === "04" || key === "07" || key === "10")) {
+      } else if (months && (key === "07" || (w >= 420 && (key === "04" || key === "10")))) {
         text(g, xAt(i), y, MONTHS[+key - 1], "c-axis", "middle");
       }
     });
