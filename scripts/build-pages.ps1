@@ -171,6 +171,8 @@ function Block($title, $inner, $cls) { return '<section class="block ' + $cls + 
 function Table($heads, $rows, [int]$Left = 1) {
   $sb = New-Object System.Text.StringBuilder
   [void]$sb.Append('<div class="table-wrap"><table><thead><tr>')
+  # Enheten sist i rubriken bryts inte isär, samma som i appens tabeller
+  $heads = @($heads | ForEach-Object { [regex]::Replace([string]$_, ' (\((?:mkr|mdkr|SEK m|%)\))$', ' <span class="th-u">$1</span>') })
   for ($i = 0; $i -lt $heads.Count; $i++) {
     [void]$sb.Append($(if ($i -lt $Left) { '<th class="l" scope="col">' } elseif ($i -ge 3) { '<th class="hide-sm" scope="col">' } else { '<th scope="col">' }) + $heads[$i] + "</th>")
   }
@@ -1478,10 +1480,10 @@ Page "rapport/" "rapport" "Kvartalsrapporter – vad fonderna köpte och sålde 
   '<div class="page-head"><h1>Kvartalsrapporter</h1></div><p class="lead">En sammanfattning per kvartal av vad svenska fonder köpte och sålde, både svenska och globala aktier. Byggd på innehaven som fondbolagen rapporterar till Finansinspektionen.</p>' +
   (Table @("Kvartal", "Svenska aktier", "Globala aktier") $rows))
 $rows = NewList
-foreach ($r in $enList) { $rows.Add(@((A "/en/report/$($r.slug)/" $r.label), (Esc $r.headline))) }
+foreach ($r in $enList) { $rows.Add(@((A "/en/report/$($r.slug)/" $r.headline), (Esc $r.label))) }
 Page "en/" "en" "Fondinsyn in English – what Swedish funds buy and sell" "Quarterly reports in English on what Swedish mutual funds bought and sold, based on the holdings funds report to Finansinspektionen." $defaultImg -Crumbs @("Reports in English", "en/") -Keep -Lang "en" (
   '<div lang="en"><div class="page-head"><h1>Reports in English</h1><p class="meta lead">Every quarter, Swedish mutual funds report their full holdings to Finansinspektionen, the Swedish financial supervisory authority. Fondinsyn compares them with the previous quarter to show what the funds bought and sold. These are short English summaries; the full reports, stock pages and fund pages are in Swedish.</p></div>' +
-  '<div class="section-gap">' + (Table @("Quarter", "Headline") $rows -Left 2) + "</div></div>")
+  '<div class="section-gap">' + (Table @("Report", "Quarter") $rows) + "</div></div>")
 Write-Host "  $($reportList.Count) kvartalsrapporter"
 
 # ---------- Sektorsidor (/sektor/<sektor>/): vad fonderna köper och äger inom varje bransch ----------
@@ -1574,11 +1576,11 @@ foreach ($x in $secList) {
 $rows = NewList
 foreach ($x in @($secList | Sort-Object flow -Descending)) {
   $topB = @($x.cont | Where-Object { $_.flow -gt 0 } | Sort-Object flow -Descending | Select-Object -First 1)
-  $rows.Add(@((A "/sektor/$($x.slug)/" $x.name), (Colored $x.flow (BigSek $x.flow -Sign)), (BigSek $x.val), $(if ($topB.Count) { A (StockUrl $topB[0]) $topB[0].name } else { "–" })))
+  $rows.Add(@((A "/sektor/$($x.slug)/" $x.name).Replace("Kommunikationstj", "Kommunikations&shy;tj"), (Colored $x.flow (Mkr $x.flow -Sign)), (Fmt ($x.val / 1e9) 1), $(if ($topB.Count) { A (StockUrl $topB[0]) $topB[0].name } else { "–" })))
 }
 Page "sektor/" "sektor" "Sektorer – vad köper fonderna i varje bransch? | Fondinsyn" "Svenska fonders köp, sälj och innehav per sektor ${QL}: industri, finans, fastigheter, hälsovård, IT och fler." $defaultImg -Crumbs @("Sektorer", "sektor/") -Keep (
   '<div class="page-head"><h1>Sektorer</h1><p class="meta lead">Vad svenska fonder köpte och sålde inom varje bransch under ' + $QL + ', och hur mycket de äger. Sektorn är den som fonderna själva anger (GICS).</p></div>' +
-  '<div class="section-gap">' + (Table @("Sektor", "Nettoköp $QL", "Innehav", "Mest köpt") $rows) + "</div>" + (Source "/#/oversikt" "Sektorrotation över tid"))
+  '<div class="section-gap">' + (Table @("Sektor", "Nettoköp $QL (mkr)", "Innehav (mdkr)", "Mest köpt") $rows) + "</div>" + (Source "/#/oversikt" "Sektorrotation över tid"))
 Write-Host "  $($secList.Count) sektorsidor"
 
 # Ordlistans sidor (efter rapporterna, så att begreppet kvartalsrapport kan länka till dem)

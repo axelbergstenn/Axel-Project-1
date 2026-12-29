@@ -7641,6 +7641,21 @@
   // Aktier, Fonder och Om i menyraden fälls ut med avdelningens sidor, i stället för en rad med flikar på sidan
   // (på mobilen, där menyraden saknas, finns sidorna kvar i en rullgardin överst på sidan)
   var DD_SECTIONS = { aktier: 1, fonder: 1, om: 1 };
+  // På mobilen blir flikarna en rullgardin, så att de inte tar flera rader
+  function addSubnav(section, navKey) {
+    var sec = SECTIONS[section], solo = DD_SECTIONS[section];
+    app.insertAdjacentHTML("afterbegin", (solo ? "" : '<nav class="subnav" aria-label="' + esc(sec.label) + '">' + sec.items.map(function (it) {
+      return '<a href="' + it[2] + '"' + (it[0] === navKey ? ' aria-current="page"' : "") + ">" + it[1] + "</a>";
+    }).join("") + "</nav>") +
+      '<div class="subnav-pick' + (solo ? " solo" : "") + '"><label class="sp-label" for="subnavPick">Välj sida i ' + esc(sec.label) + '</label><select id="subnavPick" class="select-sm">' + sec.items.map(function (it) {
+        return '<option value="' + it[2] + '"' + (it[0] === navKey ? " selected" : "") + ">" + it[1] + "</option>";
+      }).join("") + "</select></div>");
+  }
+  // De fasta sidorna som appen inte ritar om (Sektorer, Data och API) får samma rullgardin direkt, innan datan hämtats
+  (function () {
+    var key = document.body.hasAttribute("data-keep") && !location.hash && document.body.getAttribute("data-route"), sec = key && (PAGE_SECTION[key] || key);
+    if (sec && SECTIONS[sec] && SECTIONS[sec].items.some(function (it) { return it[0] === key; })) addSubnav(sec, key);
+  })();
   // Beskrivningarna tas ur menyn (#moreMenu); de här sidorna har ingen beskrivning där
   var DD_DESC = { om: "Källorna och hur allt räknas", metod: "Definitioner, uppskattningar och begränsningar", ordlista: "Begreppen förklarade", data: "Ladda ner datan som CSV och JSON", kontakt: "Frågor, fel i datan och idéer" };
   Object.keys(DD_SECTIONS).forEach(function (key) {
@@ -7792,16 +7807,7 @@
     // Flikar för avdelningen överst på sidan (Fonder: Alla fonder, Risk och avkastning, Fondbolag ...)
     var sec = SECTIONS[section];
     var onList = sec && sec.items.some(function (it) { return it[0] === navKey && (r.page === navKey || r.page === "reaktioner" || r.page === "insyn-usa" || r.page === "insyn-finland" || r.page === "flaggningar-usa" || r.page === "blankning-norden") && (!r.arg || r.page === "lista"); });
-    if (onList && html !== null) {
-      // På mobilen blir flikarna en rullgardin, så att de inte tar flera rader
-      var solo = DD_SECTIONS[section];
-      app.insertAdjacentHTML("afterbegin", (solo ? "" : '<nav class="subnav" aria-label="' + esc(sec.label) + '">' + sec.items.map(function (it) {
-        return '<a href="' + it[2] + '"' + (it[0] === navKey ? ' aria-current="page"' : "") + ">" + it[1] + "</a>";
-      }).join("") + "</nav>") +
-        '<div class="subnav-pick' + (solo ? " solo" : "") + '"><label class="sp-label" for="subnavPick">Välj sida i ' + esc(sec.label) + '</label><select id="subnavPick" class="select-sm">' + sec.items.map(function (it) {
-          return '<option value="' + it[2] + '"' + (it[0] === navKey ? " selected" : "") + ">" + it[1] + "</option>";
-        }).join("") + "</select></div>");
-    }
+    if (onList && html !== null) addSubnav(section, navKey);
     // Sidor som bara ligger i menyn markerar menyknappen (på dator om sidan saknas i menyraden, på mobil i flikraden)
     var inMenu = !!document.querySelector('#moreMenu [aria-current="page"]');
     $("moreBtn").classList.toggle("active", inMenu && !document.querySelector('.mainnav [aria-current="page"]'));

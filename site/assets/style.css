@@ -710,7 +710,7 @@ a.btn { color: var(--fg); }
 .hero { position: relative; display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 44px; align-items: stretch; padding: 40px 40px 36px; margin-bottom: 8px; border-radius: var(--radius-lg); background: var(--bg); border: 1px solid var(--border); }
 @media screen { .hero.rep-hero { padding: 32px 0 34px; margin-bottom: 30px; border: 0; border-radius: 0; background: none; border-image: linear-gradient(var(--bg) calc(100% - 1px), var(--border) 0) fill 0 / / 0 100vw; } }
 @media screen and (max-width: 760px) { .hero.rep-hero { padding: 18px 0 24px; margin-bottom: 22px; } }
-#app > .report:first-child { margin-top: 0; }
+#app > .report:first-child, #app > [lang]:first-child { margin-top: 0; }
 .hero-text { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
 .hero .kicker { margin-bottom: 16px; }
 .hero h1 { font-size: var(--fs-d2); line-height: 1.12; margin-bottom: 16px; }
@@ -1870,7 +1870,6 @@ a.term:hover { color: var(--link); border-bottom-style: solid; }
   .panel { padding: 14px; }
 
   .report h1 { font-size: var(--fs-h3); }
-  .report .prose { padding: 14px; }
 
   .newsletter { padding: 18px; }
   .glossary, .faq { padding: 2px 16px; }
