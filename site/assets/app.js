@@ -152,7 +152,8 @@
     }
     // Tekniska tillägg från depåsystemen ("Ord Shs", "/new") tas bort
     name = name.replace(/\s*\/(new|the|de|pk|cayman( isl)?)\s*$/i, "").replace(/\s+(ord(inary)?\.?\s+sh(ar)?e?s?|ord\.?|reg(istered)?\.?\s+shs?|shs)\s*$/i, "").replace(/\s+-\s*$/, "").replace(/\s{2,}/g, " ")
-      .replace(/[\s-]+cl(?:ass)?[\s.]+([a-d])$/i, function (w, c) { return " " + c.toUpperCase(); }).replace(/\s+-([A-D])$/, " $1").replace(/\s+rg$/i, "").replace(/\s+Aktiebolag$/i, " AB");
+      .replace(/[\s-]+cl(?:ass)?[\s.]+([a-d])$/i, function (w, c) { return " " + c.toUpperCase(); }).replace(/\s+-([A-D])$/, " $1").replace(/\s+rg$/i, "").replace(/\s+Aktiebolag$/i, " AB")
+      .replace(/\s+(?:AB|Aktiebolag)[\s-]+([A-D])$/, " $1"); // "Essity AB B" blir "Essity B", som Investor B
     NAME_SV.forEach(function (x) { name = name.replace(x[0], x[1]); });
     return name.replace(/\b(INC|LTD|CORP|OYJ|ABP)\b/g, function (w) { return w.charAt(0) + w.slice(1).toLowerCase(); });
   }

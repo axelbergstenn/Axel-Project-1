@@ -110,6 +110,7 @@ function Pretty($name) {
   $name = [regex]::Replace($name, '(?i)[\s-]+cl(?:ass)?[\s.]+([a-d])$', [System.Text.RegularExpressions.MatchEvaluator] { param($m) " " + $m.Groups[1].Value.ToUpperInvariant() })
   $name = [regex]::Replace([regex]::Replace($name, '\s+-([A-D])$', ' $1'), '(?i)\s+rg$', '')
   $name = [regex]::Replace($name, '(?i)\s+Aktiebolag$', ' AB')
+  $name = [regex]::Replace($name, '\s+(?:AB|Aktiebolag)[\s-]+([A-D])$', ' $1')
   foreach ($x in $NAME_SV) { $name = [regex]::Replace($name, $x[0], $x[1]) }
   return [regex]::Replace($name, '\b(INC|LTD|CORP|OYJ|ABP)\b', [System.Text.RegularExpressions.MatchEvaluator] { param($m) $m.Value.Substring(0, 1) + $m.Value.Substring(1).ToLowerInvariant() })
 }
