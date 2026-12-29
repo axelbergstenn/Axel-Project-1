@@ -514,7 +514,11 @@ main { padding-top: 0; padding-bottom: 72px; outline: none; min-height: 60vh; }
 .page-head + .figures, .page-head + .highlights { margin-bottom: 32px; padding: 6px 0 10px; border: 0; border-radius: 0; background: none; box-shadow: inset 0 1px 0 var(--border);
   border-image: linear-gradient(var(--bg) calc(100% - 1px), var(--border) 0) fill 0 / / 0 100vw; }
 /* I bandet skiljs nyckeltalen åt av luft, inte av streck (då stämmer vänsterkanten också när raden bryts) */
-.page-head + .figures { column-gap: 28px; }
+.page-head + .figures, .page-head + .highlights { column-gap: 28px; }
+.page-head + .highlights > .hl { padding-left: 0; padding-right: 0; }
+.page-head + .highlights > .hl::before { display: none !important; }
+/* Första avsnittet börjar lika långt under sidhuvudet på alla sidor */
+.page-head + .section-gap, .page-head + .figures + .section-gap, .page-head + .highlights + .section-gap { margin-top: 0; }
 .page-head + .figures > div { padding-left: 0; padding-right: 0; }
 .page-head + .figures > div::before { display: none !important; }
 .figures dd { margin: 5px 0 0; font-size: var(--fs-h2); font-weight: 700; line-height: 1.12; letter-spacing: -0.02em; overflow-wrap: anywhere; hyphens: auto; }
@@ -525,12 +529,13 @@ main { padding-top: 0; padding-bottom: 72px; outline: none; min-height: 60vh; }
   .figures > div { display: grid; grid-row: span 3; grid-template-rows: subgrid; align-content: start; }
   .figures dt { align-self: end; }
   .highlights > .hl { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 4px; }
+  .page-head + .highlights .hl-name { font-size: var(--fs-h2); }
   .hl-value:empty { display: none; }
   .hl-value:empty + .hl-note { grid-row: 3 / span 2; }
 }
 /* Surfplatta: fem nyckeltal på en rad i stället för fyra och ett ensamt under */
 @media screen and (min-width: 761px) and (max-width: 940px) {
-  .figures dd { font-size: var(--fs-h3); }
+  .figures dd, .page-head + .highlights .hl-name { font-size: var(--fs-h3); }
   .figures:has(> :nth-child(5):last-child) { grid-template-columns: repeat(5, auto); justify-content: space-between; column-gap: 16px; }
   .figures dd { overflow-wrap: normal; }
 }

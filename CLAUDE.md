@@ -27,10 +27,11 @@ CHROME=... PYTHON=py bash scripts/smoke-test.sh site                     # rökt
 
 **Klienten.** `site/assets/app.js` är en enda IIFE utan beroenden.
 - Hash-routing: `route()` och `render()` väljer en `view*()`-funktion per sida, och `body[data-page]` sätts per sida.
-- Vyerna bygger HTML som strängar. Ett `"` i fel citatnivå förstör hela sajten tyst, så kör `node --check`.
+- Vyerna bygger HTML som strängar. Ett `"` i fel citatnivå förstör hela sajten tyst, så kör `node --check`. Funktionsnamn måste vara unika: en andra `function` eller `var` med samma namn skriver tyst över den första, och det ser `node --check` inte.
 - Data laddas lat via `need(key, fn)`, och `render()` körs om när den kommit.
 - Diagram registreras med `chart(draw)` och ritas efter att HTML:en satts in, med `FFCharts` i `charts.js` (SVG, färger från CSS-klasser).
 - Händelser hanteras centralt med delegering på `document`, till exempel `data-rep-pick` och `id="repQ"`.
+- Inget får hoppa när sidan laddas: vilka sidor som har raden under menyn och marknadsvalet står i `FF_BAR` i index.html, laddningsläget har sidhuvudets mått, och de färdigbyggda sidorna skriver samma sidhuvud som appen (`PageHead` i build-pages.ps1).
 - Stora filer som bara behövs långt ner på en sida hämtas när man scrollar nära: lägg `<div data-lazy="namn">` och en laddare i `LAZY` (som historiken på startsidan).
 - Länkar till externa källor (pressmeddelanden, SEC, bolagens webbplatser) skrivs med `safeUrl()`, MFN-sökvägar med `mfnHref()`; aldrig bara `esc()`.
 - Menyraden: Översikt, Aktier, Fonder, Makro (sidan `#/rantor`: räntorna, inflationen, kronan och statens lån), Rapporter och Om. Aktier och Fonder fälls ut i spalter (`cols` i `SECTIONS`: Aktierna, Ägarna, Affärer; Fonderna, Sparandet och avgifterna), Om som en lista. Insynshandeln i Finland och USA (`#/insyn-finland`, `#/insyn-usa`) är samma menyval som Insynshandel, med ett val Sverige/Finland/USA på sidan; likadant Blankning (Sverige/Norden) och Stora ägare (Sverige/USA). Sidorna i `SECTIONS` (`DD_SECTIONS`, beskrivningar ur menyn eller `DD_DESC`). På mobilen visas samma sidor som en rullgardin överst på sidan.
