@@ -422,11 +422,13 @@
       var arrow = active ? '<span aria-hidden="true">&nbsp;' + (sort.dir > 0 ? "▲" : "▼") + "</span>" : "";
       return "<th" + al + aria + ' scope="col"><button type="button" data-sort="' + key + ":" + c.key + '">' + c.label + arrow + "</button></th>";
     }).join("");
+    // Kolumnen som tabellen är sorterad efter tonas svagt (inte namnkolumnen)
+    var sortedKey = sort && !opts.static && cols.some(function (c) { return c.key === sort.col && c.value && c.cls !== "name"; }) ? sort.col : null;
     var body = rows.map(function (r, n) {
       // Rader vars namn är en länk får klassen rl (hela raden går att klicka på)
       var link = false;
       var tds = cols.map(function (c) {
-        var classes = [c.align === "l" ? "l" : "", c.cls || "", c.hideSm ? "hide-sm" : ""].join(" ").trim();
+        var classes = [c.align === "l" ? "l" : "", c.cls || "", c.hideSm ? "hide-sm" : "", sortedKey === c.key ? "is-sorted" : ""].join(" ").trim();
         var html = c.cell(r, n);
         if (c.cls === "name" && String(html).indexOf("<a ") === 0) link = true;
         return "<td" + (classes ? ' class="' + classes + '"' : "") + ">" + html + "</td>";
@@ -1651,7 +1653,7 @@
       var html = head0("Storförvaltarna", "Vad världens största förvaltare äger, köper och säljer i de amerikanska aktier som svenska fonder också äger. Ur deras kvartalsrapporter till SEC (13F).");
       html += '<section class="block section-gap"><div class="block-head"><h2>Förvaltarna</h2></div>' + table("f13-managers", [
         { key: "n", label: "Förvaltare", align: "l", cls: "name", cell: function (x) { return '<a href="#/storforvaltare/' + x.id + '">' + esc(x.name) + '</a><span class="sub">' + esc(x.desc) + "</span>"; }, value: function (x) { return x.name; } },
-        { key: "t", label: "Innehav i USA", cell: function (x) { return bigUsd(x.total); }, value: function (x) { return x.total; } },
+        { key: "t", label: "Innehav i USA (mdr dollar)", cell: function (x) { var b = x.total / 1e9; return (b >= 10 ? nf0 : nf1).format(b); }, value: function (x) { return x.total; } },
         { key: "a", label: "Antal av fondernas aktier", hideSm: true, cell: function (x) { return int(x.n); }, value: function (x) { return x.n; } },
         { key: "q", label: "Kvartal", cls: "muted", cell: function (x) { return quarterLabel(f13Quarter(x.period)); }, value: function (x) { return x.period; } }
       ], F.managers, { sort: { col: "t", dir: -1 } }) + "</section>";
@@ -3781,7 +3783,7 @@
     if (rev > 0 && f.employees && f.employees[0] > 0 && (!f.employees[1] || +f.employees[1] >= r.fy - 2)) {
       tile(money(rev / f.employees[0], cur), "i försäljning per anställd", "Med ca " + int(f.employees[0]) + " anställda");
     }
-    if (tiles.length) html += '<h3 class="know-h">' + capFirst(fyText(r)) + " i vardagliga mått</h3>" + '<div class="know-tiles">' + tiles.slice(0, 5).join("") + "</div>";
+    if (tiles.length) html += '<h3 class="know-h">' + capFirst(fyText(r)) + " i vardagliga mått</h3>" + '<div class="know-tiles strip">' + tiles.slice(0, 5).join("") + "</div>";
 
     // Årsredovisningarna år för år: lönsamhet för alla, kassaflöde och utdelning inte för banker och försäkringsbolag
     var h = r && r.hist && r.hist.fy && r.hist.fy.length && r.hist.fy[r.hist.fy.length - 1] === (r.fyl || r.fy) ? r.hist : null, hl = h ? h.fy.length - 1 : -1;

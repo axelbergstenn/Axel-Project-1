@@ -167,6 +167,9 @@ h1 { font-size: 38px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.
 h2 { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
 h3 { font-size: 15px; font-weight: 600; }
 p { margin: 0; }
+/* Jämna rubrikrader och inga ensamma ord på sista raden i brödtext */
+h2, h3 { text-wrap: balance; }
+p, li, dd { text-wrap: pretty; }
 b, strong { font-weight: 600; }
 /* Rubriker och de stora siffrorna i Schibsted Grotesk, allt annat i Inter Tight */
 h1, .section-title, .block-head h2, .module-head h2, .ac-text h2, .rc-title, .know-card h3, .kq-head h3, .know-h, .panel h3, .story h3, .rep-head h2, .md-sec h2, .empty-state h2, .newsletter h2, .prose h2, .text-page h2, .brand, .figures dd, .hf-value, .hl-name, .ql-v, .kt-big, .cmp-num { font-family: var(--display); letter-spacing: -0.01em; }
@@ -494,6 +497,9 @@ thead th[aria-sort] { color: var(--fg); font-weight: 600; }
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr { transition: background 0.12s; }
 tbody tr:hover td { background: var(--bg-hover); }
+/* Sorteringskolumnen: svag ton i cellerna och en grön linje under rubriken */
+td.is-sorted { background: var(--bg-subtle); }
+thead th[aria-sort] { box-shadow: inset 0 -2px 0 var(--brand); }
 td.rank { color: var(--fg-muted); width: 1%; font-size: 12.5px; }
 td.name { max-width: 340px; min-width: 9em; white-space: normal; }
 td.name > a, td.name > .nm-plain { color: var(--fg); font-weight: 600; display: block; letter-spacing: -0.005em; font-size: 14.5px; }
@@ -703,7 +709,8 @@ a.btn { color: var(--fg); }
 .jump.fade-l::before, .jump.fade-r::after { opacity: 1; }
 .jump a { flex: none; padding: 6px 13px; border-radius: 999px; font-size: 13.5px; font-weight: 600; color: var(--fg-soft); white-space: nowrap; transition: background 0.15s, color 0.15s; }
 .jump a:hover { text-decoration: none; background: var(--bg-hover); color: var(--fg); }
-.jump a.on { background: var(--fg); color: var(--bg); }
+.jump a.on { background: var(--navy); color: var(--navy-fg); }
+:root[data-theme="dark"] .jump a.on { background: var(--brand-soft); color: var(--brand-ink); }
 #app [id^="del-"] { scroll-margin-top: 128px; }
 @media (max-width: 760px) { .jump { top: 53px; margin-bottom: 16px; } #app [id^="del-"] { scroll-margin-top: 112px; } .jump a { font-size: 13px; padding: 6px 11px; } }
 /* Kort rad för den som varit här förut, i stället för hela rutan */
@@ -947,6 +954,14 @@ a.btn { color: var(--fg); }
 /* Nyckeltalen i ett kort står i spalter med en tunn linje ovanför, inte i grå rutor */
 .know-tiles.in-card { gap: 14px 28px; }
 .know-tiles.in-card .know-tile { box-shadow: none; background: none; border: 0; border-top: 1px solid var(--border-strong); border-radius: 0; padding: 12px 0 2px; }
+/* "I vardagliga mått": ett kort med spalter och tunna linjer i stället för fem likadana rutor */
+.know-tiles.strip { gap: 0; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.know-tiles.strip .know-tile { border: 0; border-radius: 0; background: none; padding: 18px 20px 16px; border-left: 1px solid var(--border-muted); margin-left: -1px; border-bottom: 1px solid var(--border-muted); margin-bottom: -1px; }
+.know-tiles.strip { grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); }
+.know-tiles.strip .kt-big { white-space: nowrap; font-size: clamp(18px, 2.2vw, 26px); }
+@media (max-width: 760px) { .know-tiles.strip .know-tile { padding: 14px 14px 12px; } }
+/* Två spalter på telefonen: en ensam sista ruta tar hela bredden */
+@media (max-width: 640px) { .know-tiles.strip { grid-template-columns: 1fr 1fr; } .know-tiles.strip .know-tile:last-child:nth-child(odd) { grid-column: 1 / -1; } }
 .kq-link { margin: 14px 0 0; font-size: 13.5px; overflow-wrap: anywhere; }
 /* Substansvärde: kurs mot substansvärde och en förklaring för nybörjare */
 .nav-card .nav-bars { margin: 0 0 16px; max-width: 560px; }

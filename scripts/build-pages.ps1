@@ -2185,9 +2185,9 @@ $f13Content = '<div class="page-head"><h1>Storförvaltarna</h1><p class="meta le
 if ($f13 -and @($f13.managers).Count) {
   $rows = NewList
   foreach ($m in @($f13.managers | Sort-Object { -[double]$_.total })) {
-    $rows.Add(@((A "/storforvaltare/$($m.id)/" $m.name), (Esc $m.desc), (BigUsd $m.total), (Esc ([string]$m.period))))
+    $rows.Add(@((A "/storforvaltare/$($m.id)/" $m.name), (Esc $m.desc), (Fmt ([double]$m.total / 1e9) $(if ([double]$m.total -ge 1e10) { 0 } else { 1 })), (Esc ([string]$m.period))))
   }
-  $f13Content += Block "Förvaltarna" (Table @("Förvaltare", "Om", "Innehav i USA", "Innehaven per") $rows -Left 2) "section-gap"
+  $f13Content += Block "Förvaltarna" (Table @("Förvaltare", "Om", "Innehav i USA (mdr dollar)", "Innehaven per") $rows -Left 2) "section-gap"
   $f13Content += $f13Info
   foreach ($m in @($f13.managers)) {
     $c = '<div class="page-head"><h1>' + (Esc $m.name) + '</h1><p class="meta lead">' + (Esc $m.desc) + ". Innehaven " + (Esc ([string]$m.period)) + ", rapporterade till SEC " + (Esc ([string]$m.filed)) + ".</p></div>"
