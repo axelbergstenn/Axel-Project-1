@@ -42,7 +42,7 @@ MONTHS = {"jan": 1, "feb": 2, "mar": 3, "apr": 4, "maj": 5, "jun": 6, "jul": 7, 
 # Etikett efter rubriken. Ordningen spelar roll: den första som passar gäller.
 TAGS = [
     ("bud", r"offentlig[ta]? (?:uppköps|kontant|aktie)?erbjudande|uppköpserbjudande|budpliktsbud|budkommitt|erbjudandet till aktieägarna"),
-    ("aterkop", r"återköp|förvärv av egna aktier|egna aktier"),
+    ("aterkop", r"återköp|förvärv av egna (?:stam)?aktier|egna (?:stam)?aktier"),
     ("emission", r"nyemission|företrädesemission|riktad emission|riktade emissioner|emission av (?:nya )?aktier|emissionen|teckningsperiod|teckningstid"),
     ("rapport", r"delårsrapport|kvartalsrapport|bokslutskommunik|halvårsrapport|årsredovisning|års- och hållbarhetsredovisning|delårsredogörelse|"
                 r"interim report|year-end report|preliminär[a-z]* (?:resultat|siffror|försäljning)|vinstvarning|resultatvarning|"
@@ -65,6 +65,8 @@ ISSUE_SKIP = re.compile(r"portföljbolag|innehavet|intressebolag|utreder|unders�
                         r"obligation|teckningsoption|stödjer|garant|övertilldelning|kompensationsemission|slutlig|sista dag|handel med|"
                         r"bta|uta|delregistr|påminnelse|tilldelning", re.I)
 BUYBACK_START = re.compile(r"(?:beslutar|beslutat|inleder|initierar|påbörjar|startar|offentliggör|lanserar)[^.]{0,60}?(?:återköp|återköpsprogram)", re.I)
+# "Återköp av aktier under perioden …" är veckorapporter och obligationsåterköp rör inte aktierna: de räknas inte som nya program
+BUYBACK_NOT_START = re.compile(r"under perioden|obligation|utfallet", re.I)
 
 
 def fetch(url, tries=3):
@@ -340,7 +342,7 @@ def main():
                 iss = issue_of(r["h"], body)
                 iss.update({"d": r["d"], "i": isins, "h": r["h"], "u": r["u"]})
                 state["issues"].append(iss)
-        elif tag == "aterkop" and BUYBACK_START.search(r["h"]):
+        elif tag == "aterkop" and BUYBACK_START.search(r["h"]) and not BUYBACK_NOT_START.search(r["h"]):
             item["start"] = 1
         state["items"].append(item)
         seen.add(r["u"])
@@ -349,6 +351,8 @@ def main():
     # Etiketterna sätts om för alla meddelanden, så att ändrade regler gäller även det som redan är sparat
     for it in state["items"]:
         it["k"] = tag_of(it["h"])
+        if it.get("start") and BUYBACK_NOT_START.search(it["h"]):
+            it.pop("start")
     # Rensa: 120 dagar för meddelanden och emissioner, ett år för återköpsrader
     state["items"] = sorted([it for it in state["items"] if it["d"] >= cutoff], key=lambda it: (it["d"], it["t"]), reverse=True)
     # nyast först; samma dag går ett genomfört beslut med teckningskurs före en avsikt

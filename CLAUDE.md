@@ -27,10 +27,11 @@ CHROME=... PYTHON=py bash scripts/smoke-test.sh site                     # rökt
 
 **Klienten.** `site/assets/app.js` är en enda IIFE utan beroenden.
 - Hash-routing: `route()` och `render()` väljer en `view*()`-funktion per sida, och `body[data-page]` sätts per sida.
-- Vyerna bygger HTML som strängar. Ett `"` i fel citatnivå förstör hela sajten tyst, så kör `node --check`.
+- Vyerna bygger HTML som strängar. Ett `"` i fel citatnivå förstör hela sajten tyst, så kör `node --check`. Funktionsnamn måste vara unika: en andra `function` eller `var` med samma namn skriver tyst över den första, och det ser `node --check` inte.
 - Data laddas lat via `need(key, fn)`, och `render()` körs om när den kommit.
 - Diagram registreras med `chart(draw)` och ritas efter att HTML:en satts in, med `FFCharts` i `charts.js` (SVG, färger från CSS-klasser).
 - Händelser hanteras centralt med delegering på `document`, till exempel `data-rep-pick` och `id="repQ"`.
+- Inget får hoppa när sidan laddas: vilka sidor som har raden under menyn och marknadsvalet står i `FF_BAR` i index.html, laddningsläget har sidhuvudets mått, och de färdigbyggda sidorna skriver samma sidhuvud som appen (`PageHead` i build-pages.ps1). Startsidans förifyllda innehåll (`$intro`, bara med `-WriteHome`) har samma ordning och texter som `viewOverview()`: bandet, genvägarna och rutan om sajten.
 - Stora filer som bara behövs långt ner på en sida hämtas när man scrollar nära: lägg `<div data-lazy="namn">` och en laddare i `LAZY` (som historiken på startsidan).
 - Länkar till externa källor (pressmeddelanden, SEC, bolagens webbplatser) skrivs med `safeUrl()`, MFN-sökvägar med `mfnHref()`; aldrig bara `esc()`.
 - Menyraden: Översikt, Aktier, Fonder, Makro (sidan `#/rantor`: räntorna, inflationen, kronan och statens lån), Rapporter och Om. Aktier och Fonder fälls ut i spalter (`cols` i `SECTIONS`: Aktierna, Ägarna, Affärer; Fonderna, Sparandet och avgifterna), Om som en lista. Insynshandeln i Finland och USA (`#/insyn-finland`, `#/insyn-usa`) är samma menyval som Insynshandel, med ett val Sverige/Finland/USA på sidan; likadant Blankning (Sverige/Norden) och Stora ägare (Sverige/USA). Sidorna i `SECTIONS` (`DD_SECTIONS`, beskrivningar ur menyn eller `DD_DESC`). På mobilen visas samma sidor som en rullgardin överst på sidan.
@@ -84,6 +85,9 @@ CHROME=... PYTHON=py bash scripts/smoke-test.sh site                     # rökt
 - **Upp är blått (`--pos`) och ner rött (`--neg`), aldrig grönt för upp.**
 - **Typsnitt:** rubriker och stora tal i Schibsted Grotesk med proportionella siffror, text och tabeller i Inter Tight. Båda ligger på sajten själv i `site/assets/fonts`. TTF-filerna för delningsbilderna ligger i `scripts/fonts`.
 - **Färger:** använd tokens i `:root` och `:root[data-theme="dark"]` i `style.css`, inga hårdkodade färger. Mörkt läge ska alltid fungera.
+- **Mått:** alla storlekar kommer från tokens i `:root` och har egna värden för mobil: text `--fs-xs` till `--fs-d4`, hörn `--radius-xs/-sm/(ingen)/-lg/-full`, luft `--pad`, `--pad-sm`, `--gap`, `--gap-lg` och `--section` (mellan avsnitt). Skriv aldrig egna pixelvärden för text, hörn eller kortens luft.
+- **Tabeller:** enheten står i kolumnrubriken, inte i varje rad ("Nettoköp (mkr)", `mkr()` i cellen; `moneyCol()` väljer miljarder, miljoner eller tusental dollar och euro efter medianen). Raden under namnet (`sub`) upprepar inte en kolumn som syns. Kolumner med `hideSm` döljs under 940 px, men på surfplatta visar `fitTables()` hela tabellen när den får plats.
+- **Namn och datum:** bolag och fonder med `prettyName()`, ägare och förvaltare med `orgName()`, datum med `dayText()`. Listorna `NAME_FIX`, `NAME_SV` med flera finns både i app.js och i `Pretty` i build-pages.ps1; ändra på båda ställena. Källorna på Om datan och i metodrapporten kommer ur `SOURCES`.
 - **Förbjudet:** lila, toningar i rubriker, glas och oskärpa, rader med stora meningslösa siffror, emoji i rubriker, etiketter i versaler med spärrning, och sex likadana kort i rad.
 - **Mobil:** ingen sidledsscroll någonstans. Testa på 375, 768, 1024 och 1440 px, i ljust och mörkt läge.
 - Visa en lokal förhandsvisning med skärmbilder innan en visuell ändring publiceras.
