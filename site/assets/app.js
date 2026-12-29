@@ -610,7 +610,10 @@
       var y = p[0].map(function (x) { return x.getBoundingClientRect().top; });
       if (Math.abs(y[0] - y[1]) > 1) return null; // under varandra på smala skärmar
       var d = p[1][0].getBoundingClientRect().top - p[1][1].getBoundingClientRect().top;
-      return Math.abs(d) < 1 ? null : [p[1][d > 0 ? 1 : 0], Math.abs(d)];
+      if (Math.abs(d) < 1) return null;
+      // Marginalen under beskrivningen slås ihop med tabellens egen, så den räknas med
+      var low = p[1][d > 0 ? 1 : 0], prev = low.previousElementSibling;
+      return [low, Math.abs(d) + (prev ? parseFloat(getComputedStyle(prev).marginBottom) || 0 : 0)];
     }).forEach(function (x) { if (x) x[0].style.marginTop = x[1] + "px"; });
   }
 
@@ -1331,7 +1334,15 @@
       return newLi(nw) + '<span class="mod-n"><a href="' + stockHref(x.s) + '">' + esc(shortCo(x.s.name)) + "</a>" + newTag(nw) + '<span class="mod-s">' + esc(holderText(x.f.holder)) + " · " + esc(shortStamp(x.f.pub.slice(0, 10))) +
         '</span></span><span class="mod-v ' + (x.f.dir > 0 ? "pos" : "neg") + '">' + flagShare(x.f) + "</span></li>";
     };
-    var ups = withStock.filter(function (x) { return x.f.dir > 0; }).slice(0, 5), downs = withStock.filter(function (x) { return x.f.dir < 0; }).slice(0, 5);
+    // Bara den senaste flaggningen per bolag i varje spalt, så att ett bolag inte fyller listan
+    var pick = function (dir) {
+      var seen = {};
+      return withStock.filter(function (x) {
+        if (x.f.dir * dir <= 0 || seen[x.s.isin]) return false;
+        return (seen[x.s.isin] = true);
+      }).slice(0, 5);
+    };
+    var ups = pick(1), downs = pick(-1);
     if (!ups.length && !downs.length) return "";
     return '<section class="block section-gap rw"><div class="block-head"><h2>Stora ägare</h2><a class="note" href="#/flaggningar">Alla flaggningar</a></div>' +
       '<p class="desc">Ägare som passerat 5, 10, 15 eller fler procent i ett börsbolag de senaste två veckorna, enligt anmälningarna till Finansinspektionen.</p>' +
@@ -4651,6 +4662,17 @@
         if (v != null) row[r[0]] = (row[r[0]] || 0) + v;
       });
     });
+    // Det valda kvartalet räknas ur kvartalsfilen, så att siffran är exakt densamma som i rubriken och kvartalsrapporten
+    // (historiken är avrundad per aktie)
+    var qi = h.qIndex[state.q], d = quarterData(), ds = d && (market === "se" ? d.se : d.world);
+    if (qi != null && ds) {
+      Object.keys(out).forEach(function (sec) { delete out[sec][qi]; });
+      ds.stocks.forEach(function (s) {
+        if (!s.price || s.isNew || s.isGone || s.flow == null) return;
+        var sec = s.sector || "Övrigt", row = out[sec] = out[sec] || {};
+        row[qi] = (row[qi] || 0) + s.flow / 1e6;
+      });
+    }
     return out;
   }
 

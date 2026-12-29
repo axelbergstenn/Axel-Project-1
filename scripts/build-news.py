@@ -42,7 +42,7 @@ MONTHS = {"jan": 1, "feb": 2, "mar": 3, "apr": 4, "maj": 5, "jun": 6, "jul": 7, 
 # Etikett efter rubriken. Ordningen spelar roll: den första som passar gäller.
 TAGS = [
     ("bud", r"offentlig[ta]? (?:uppköps|kontant|aktie)?erbjudande|uppköpserbjudande|budpliktsbud|budkommitt|erbjudandet till aktieägarna"),
-    ("aterkop", r"återköp|förvärv av egna aktier|egna aktier"),
+    ("aterkop", r"återköp|förvärv av egna (?:stam)?aktier|egna (?:stam)?aktier"),
     ("emission", r"nyemission|företrädesemission|riktad emission|riktade emissioner|emission av (?:nya )?aktier|emissionen|teckningsperiod|teckningstid"),
     ("rapport", r"delårsrapport|kvartalsrapport|bokslutskommunik|halvårsrapport|årsredovisning|års- och hållbarhetsredovisning|delårsredogörelse|"
                 r"interim report|year-end report|preliminär[a-z]* (?:resultat|siffror|försäljning)|vinstvarning|resultatvarning|"
