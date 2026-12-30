@@ -44,6 +44,12 @@
   try { regionNames = new Intl.DisplayNames(["sv"], { type: "region" }); } catch (e) { /* äldre webbläsare */ }
 
   var app = document.getElementById("app");
+  // Sidor som är avstängda tills vidare: <html data-off="rantor"> i index.html (se Makro i CLAUDE.md).
+  // Länkarna dit tas bort direkt, och adressen leder till startsidan.
+  var OFF = {};
+  (document.documentElement.getAttribute("data-off") || "").split(" ").forEach(function (k) { if (k) OFF[k] = true; });
+  if (OFF.rantor) document.querySelectorAll('[data-part="rantor"]').forEach(function (n) { n.remove(); });
+
   var state = {
     index: null,
     q: null,
@@ -462,14 +468,13 @@
     var moreBtn = opts.expand && opts.limit && total > opts.limit
       ? '<button type="button" class="more-rows" data-show-all="' + esc(key) + '">' + (showAll ? "Visa färre" : "Visa alla " + int(total)) + "</button>" : "";
     var head = cols.map(function (c) {
-      var label = c.label.replace(/ (\((?:mkr|mdkr|tkr|%|(?:mdr|mn|tusen) (?:dollar|euro))\))$/, ' <span class="th-u">$1</span>');
+      var label = c.label.replace(/ (\((?:mkr|mdkr|tkr|%|(?:mdr|mn|tusen) (?:dollar|euro))\))$/, ' <span class="th-u">$1</span>').replace(/ av (?=\S+$)/, " av&nbsp;");
       var thCls = [c.align === "l" ? "l" : "", c.hideSm ? "hide-sm" : ""].join(" ").trim();
       var al = thCls ? ' class="' + thCls + '"' : "";
       if (!c.value || opts.static) return "<th" + al + ' scope="col">' + label + "</th>";
       var active = sort && sort.col === c.key;
       var aria = active ? ' aria-sort="' + (sort.dir > 0 ? "ascending" : "descending") + '"' : "";
-      var arrow = active ? '<span aria-hidden="true">&nbsp;' + (sort.dir > 0 ? "▲" : "▼") + "</span>" : "";
-      label = /<\/span>$/.test(label) ? label.slice(0, -7) + arrow + "</span>" : label + arrow;
+      // Pilen ritas av style.css i kolumnens luft, så att bredden är densamma vilken kolumn man än sorterar på
       return "<th" + al + aria + ' scope="col"><button type="button" data-sort="' + key + ":" + c.key + '">' + label + "</button></th>";
     }).join("");
     // Kolumnen som tabellen är sorterad efter tonas svagt (inte namnkolumnen)
@@ -591,10 +596,14 @@
     state.charts.push({ id: id, draw: draw });
     return '<div class="chart" id="' + id + '"></div>';
   }
-  function drawCharts() {
+  function drawCharts(onlyNew) {
     state.charts.forEach(function (c) {
       var node = $(c.id);
-      if (node) c.draw(node);
+      if (!node || (onlyNew && node.hasAttribute("data-drawn"))) return;
+      var before = node.hasAttribute("data-drawn") ? node.innerHTML : null;
+      c.draw(node);
+      // Nya siffror i ett diagram som redan syns tonas över i stället för att hoppa
+      if (before !== null && before !== node.innerHTML) softIn(node, 0.25, 260);
     });
     fitTables();
     alignPairs();
@@ -625,6 +634,160 @@
       var low = p[1][d > 0 ? 1 : 0], prev = low.previousElementSibling;
       return [low, Math.abs(d) + (prev ? parseFloat(getComputedStyle(prev).marginBottom) || 0 : 0)];
     }).forEach(function (x) { if (x) x[0].style.marginTop = x[1] + "px"; });
+  }
+
+  // ---------- Mjuk omritning ----------
+
+  // Vyerna bygger hela sidan som HTML, men när samma sida ritas om (sortering, filter, ny data) byts bara det som
+  // ändrats ut. Resten ligger kvar orört: diagram, scroll, fokus, utfällda rutor och reglage som glider.
+  // el.__raw är ett orört träd av den HTML som senast ritades, och varje nod där pekar (__l) på sin nod på sidan.
+  // Har något annat skrivit om en del av sidan (pekarna leder inte längre dit) byggs den delen om från grunden.
+  function paint(el, html) {
+    var tpl = document.createElement("template");
+    tpl.innerHTML = html;
+    var next = tpl.content;
+    if (el.__raw) patchKids(el.__raw, next, el);
+    else {
+      el.textContent = "";
+      el.appendChild(liveCopy(next));
+      next.__l = el;
+      el.__raw = next;
+    }
+  }
+  function liveCopy(raw) {
+    var live = document.importNode(raw, true);
+    (function link(a, b) {
+      a.__l = b;
+      for (var x = a.firstChild, y = b.firstChild; x; x = x.nextSibling, y = y.nextSibling) link(x, y);
+    })(raw, live);
+    return live;
+  }
+  // Animationer bara när besökaren själv har klickat, inte när sidan fylls på med data vid laddningen
+  var softUntil = 0, frameJobs = null, tblSeq = 0;
+  // Körs precis före uppritningen, när webbläsaren ändå räknar ut layouten: då räknas den bara en gång per klick
+  function beforePaint(job) {
+    if (frameJobs) { frameJobs.push(job); return; }
+    frameJobs = [job];
+    requestAnimationFrame(function () {
+      var jobs = frameJobs;
+      frameJobs = null;
+      jobs.forEach(function (j) { j(); });
+    });
+  }
+  function softIn(el, from, ms) {
+    if (reduceMotion || Date.now() > softUntil || el.nodeType !== 1 || !el.animate) return;
+    beforePaint(function () { el.animate([{ opacity: from }, { opacity: 1 }], { duration: ms, easing: "ease-out" }); });
+  }
+  // Samma sorts del av sidan: samma tagg och första klass, och för avsnitt samma rubrik
+  function rawKind(n) {
+    if (n.nodeType !== 1) return "#" + n.nodeType;
+    var h = n.nodeName === "SECTION" ? n.querySelector("h2, h3") : null;
+    return n.nodeName + "." + (n.getAttribute("class") || "").split(" ")[0] + (h ? "|" + h.textContent : "");
+  }
+  // Tabellrader känns igen på sin länk (aktien, fonden), annars på första cellens text
+  function rowKeys(rows) {
+    var seen = {};
+    return rows.map(function (tr) {
+      var a = tr.querySelector && tr.querySelector("a[href]"), k = a ? a.getAttribute("href") : tr.textContent.slice(0, 60);
+      seen[k] = (seen[k] || 0) + 1;
+      return k + "#" + seen[k];
+    });
+  }
+  function patchNode(o, n) {
+    if (o.isEqualNode(n)) return;
+    var l = o.__l;
+    // Kalkylen har egna reglage och räknar om sig själv: ändras underlaget byts hela kortet
+    if (o.nodeType === 1 && o.classList.contains("dcf-card")) { l.replaceWith(liveCopy(n)); o.replaceWith(n); return; }
+    if (o.nodeType !== 1) { o.data = n.data; l.data = n.data; return; }
+    Array.prototype.slice.call(o.attributes).forEach(function (a) {
+      if (!n.hasAttribute(a.name)) { o.removeAttribute(a.name); if (a.name !== "class") l.removeAttribute(a.name); else setClasses(l, a.value, ""); }
+    });
+    Array.prototype.slice.call(n.attributes).forEach(function (a) {
+      var was = o.getAttribute(a.name);
+      if (was === a.value) return;
+      o.setAttribute(a.name, a.value);
+      if (a.name === "class") setClasses(l, was || "", a.value); else l.setAttribute(a.name, a.value);
+      if (a.name === "value" && "value" in l) l.value = a.value;
+    });
+    if (l.nodeName === "OPTION") l.selected = n.hasAttribute("selected");
+    var glide = l.nodeName === "TABLE" && headGlide(l);
+    patchKids(o, n, l);
+    if (glide) beforePaint(glide);
+  }
+  // Måste kolumnerna byta bredd för de nya raderna glider rubrikerna till sin nya plats
+  function headGlide(table) {
+    if (reduceMotion || Date.now() > softUntil || !table.animate) return null;
+    var left = function () { return Array.prototype.map.call(table.querySelectorAll("thead th"), function (th) { return [th, th.getBoundingClientRect().right]; }); };
+    var was = left();
+    return function () {
+      left().forEach(function (x, i) {
+        var d = was[i] && was[i][0] === x[0] ? was[i][1] - x[1] : 0;
+        if (Math.abs(d) > 1 && Math.abs(d) < 200) x[0].animate([{ transform: "translateX(" + d + "px)" }, { transform: "none" }], { duration: 240, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+      });
+    };
+  }
+  // Klasser som lagts till efteråt (fits, has-thumb) får ligga kvar
+  function setClasses(l, was, now) {
+    var a = was.split(/\s+/).filter(Boolean), b = now.split(/\s+/).filter(Boolean);
+    a.forEach(function (c) { if (b.indexOf(c) < 0) l.classList.remove(c); });
+    b.forEach(function (c) { l.classList.add(c); });
+  }
+  function patchKids(o, n, l) {
+    var olds = Array.prototype.slice.call(o.childNodes), news = Array.prototype.slice.call(n.childNodes);
+    if (!olds.length && !news.length) return;
+    if (!olds.length || olds.some(function (x) { return x.__l.parentNode !== l; })) {
+      o.textContent = ""; l.textContent = "";
+      news.forEach(function (x) { o.appendChild(x); l.appendChild(liveCopy(x)); });
+      return;
+    }
+    if (o.nodeName === "TBODY") { patchRows(o, olds, news, l); return; }
+    var j = 0, last = null;
+    var drop = function (x) { x.__l.remove(); x.remove(); };
+    news.forEach(function (x) {
+      var kind = rawKind(x), k = j;
+      while (k < olds.length && rawKind(olds[k]) !== kind) k++;
+      if (k < olds.length) {
+        while (j < k) drop(olds[j++]);
+        last = olds[j++];
+        patchNode(last, x);
+        if (!last.parentNode) last = x; // byttes som en helhet
+        return;
+      }
+      // Före nästa del som ligger kvar. Det som lagts till efteråt (genvägsraden på aktiesidan) stannar då hos sin granne
+      var live = liveCopy(x), next = j < olds.length ? olds[j] : null;
+      l.insertBefore(live, next && next.__l);
+      o.insertBefore(x, next);
+      last = x;
+      softIn(live, 0, 200);
+    });
+    while (j < olds.length) drop(olds[j++]);
+  }
+  function patchRows(o, olds, news, l) {
+    var byKey = {}, oldKeys = rowKeys(olds), newKeys = rowKeys(news), changed = 0;
+    olds.forEach(function (x, i) { byKey[oldKeys[i]] = x; });
+    var keep = {};
+    newKeys.forEach(function (k) { keep[k] = 1; });
+    olds.forEach(function (x, i) { if (!keep[oldKeys[i]]) { x.__l.remove(); x.remove(); } });
+    var at = l.firstChild, rawAt = o.firstChild;
+    news.forEach(function (x, i) {
+      var had = byKey[newKeys[i]], row = had || x, live;
+      if (had) { patchNode(had, x); live = had.__l; } else live = liveCopy(x);
+      if (oldKeys[i] !== newKeys[i]) changed++;
+      if (at === live) at = at.nextSibling; else l.insertBefore(live, at);
+      if (rawAt === row) rawAt = rawAt.nextSibling; else o.insertBefore(row, rawAt);
+    });
+    if (changed) softIn(l, 0.3, 220);
+  }
+  // Ritar om efter ett klick: scrollen står still och det man tryckte på ligger kvar på samma ställe, även när
+  // sidan blir kortare. sameCharts: diagrammen påverkas inte (sortering), så de ritas inte om.
+  function redraw(sameCharts) {
+    var y = window.scrollY;
+    softUntil = Date.now() + 3000;
+    app.style.minHeight = "";
+    render(sameCharts === true);
+    var short = y + window.innerHeight - document.documentElement.scrollHeight;
+    if (short > 0) app.style.minHeight = Math.ceil(app.offsetHeight + short) + "px";
+    if (window.scrollY !== y) window.scrollTo(0, y);
   }
 
   function marketWord() { return state.market === "se" ? "svenska" : "globala"; }
@@ -679,7 +842,7 @@
       item("Fondernas innehav", "Varje kvartal", "Finansinspektionen") +
       item("Insynshandel och blankning", "Varje dag", "Finansinspektionen") +
       item("Fondsparandet", "Varje månad", "Fondbolagens förening") +
-      item("Räntor och avkastning", "Dag och vecka", "Riksbanken, Pensionsmyndigheten") +
+      (OFF.rantor ? item("Fondernas avkastning", "Varje vecka", "Pensionsmyndigheten") : item("Räntor och avkastning", "Dag och vecka", "Riksbanken, Pensionsmyndigheten")) +
       "</dl>" + (built ? '<p class="ac-stamp">Senast uppdaterad ' + esc(built) + "</p>" : "") + "</section>";
   }
 
@@ -736,11 +899,13 @@
     };
     return '<div class="rc-movers">' + list("Mest köpta", buys, "pos") + list("Mest sålda", sells, "neg") + "</div>";
   }
-  // Ritar om bara kortet när kvartal eller marknad väljs (resten av startsidan står kvar)
+  // Byter bara siffrorna i kortet när kvartal eller marknad väljs (resten av startsidan står kvar)
   function refreshReportCard() {
-    var card = document.querySelector(".rep-card");
-    if (!card) return;
-    card.outerHTML = reportCard();
+    var raw = app.__raw && app.__raw.querySelector(".rep-card"), tpl = document.createElement("template");
+    if (!raw) return;
+    softUntil = Date.now() + 3000;
+    tpl.innerHTML = keepUnits(reportCard());
+    patchNode(raw, tpl.content.firstElementChild);
     segThumbs();
   }
   function reportHref(q) { return q === state.q ? "#/rapport" : "#/rapport/" + q; }
@@ -918,14 +1083,16 @@
     var parts = ['<span class="tk-live' + (fresh ? " fresh" : "") + '">Uppdaterad ' + esc(shortStamp(f.built)) + "</span>" +
       (fresh ? '<span class="tk-new">Nytt sedan ditt förra besök</span>' : "")];
     (f.rates || []).forEach(function (r) {
-      if (r[0] === "SEGVB2YC") return;
+      if (OFF.rantor || r[0] === "SEGVB2YC") return;
       var nx = r[0] === "SECBREPOEFF" ? policyNext(f.next, r[2]) : null;
       parts.push(item("#/rantor", RATE_SHORT[r[0]] || esc(r[1]), ratePct(r[2]), nx ? [policyNextText(nx, r[2], true), nx.rate > r[2] ? "pos" : "neg"] : r[4] != null ? [ratePp(r[4]) + " på 1 år", ""] : null,
         r[1] + ", " + dateText(r[3]) + (nx ? ". Riksbanken beslutade den " + dateText(nx.date) + " att räntan " + policyNextText(nx, r[2]) : "")));
     });
-    parts.push('<span class="tk-sep" aria-hidden="true"></span>');
+    if (!OFF.rantor) parts.push('<span class="tk-sep" aria-hidden="true"></span>');
     parts.push(item("#/rapport", "Fonderna " + esc(f.ql), bigSek(f.net, true), null, "Svenska fonders nettoköp av svenska aktier"));
     if (f.insider) parts.push(item("#/insyn", "Insiderköp 30 d", bigSek(f.insider.buy30), null, "Insiders köp de senaste 30 dagarna"));
+    // När räntorna är avstängda får månadens fondsparande plats i remsan
+    if (OFF.rantor && f.savings) parts.push(item("#/sparande", "Fondsparandet " + MONTH_SHORT[+f.savings[0].slice(5, 7) - 1], bigSek(f.savings[1] * 1e6, true), null, "Svenskarnas nettosparande i fonder, " + f.savings[0]));
     if (f.shorts && f.shorts[0]) parts.push(item("#/blankning", "Mest blankad", esc(shortCo(f.shorts[0][0])) + " " + nf1.format(f.shorts[0][2]) + " %"));
     el.innerHTML = parts.join("");
   }
@@ -2637,7 +2804,7 @@
     // Fondernas ägarandel finns för svenska bolag på Nasdaq Stockholm och First North
     var ownCol = !world && needShares() ? [{ key: "own", label: "Ägarandel", hideSm: true, cell: function (s) { return ownText(ownShare(s)); }, value: function (s) { return ownShare(s); } }] : [];
     var cols = [nameWithSub].concat(world ? [col.country] : [], [col.sector, col.funds, col.dFunds, col.value], ownCol, [col.flow, col.chg]);
-    $("stockTable").innerHTML = table("stocks-" + state.market, cols, rows, { csv: true, sort: { col: "flow", dir: -1 }, limit: 50, expand: true, empty: "Inga aktier matchar filtret." });
+    paint($("stockTable"), table("stocks-" + state.market, cols, rows, { csv: true, sort: { col: "flow", dir: -1 }, limit: 50, expand: true, empty: "Inga aktier matchar filtret." }));
     $("stockCount").textContent = int(rows.length) + " aktier";
   }
 
@@ -4088,7 +4255,7 @@
       { key: "mv", label: (state.market === "se" ? "Sv." : "Utl.") + " aktier (mkr)", cell: function (r) { return mv(r) ? mkr(mv(r)) : "–"; }, value: mv },
       { key: "net", label: "Netto (mkr)", cell: function (r) { var v = net(r); return v == null ? "–" : '<span class="' + cls(v) + '">' + mkr(v, true) + "</span>"; }, value: net }
     ];
-    $("fundTable").innerHTML = table("funds-" + state.market, cols, rows, { csv: true, sort: { col: "mv", dir: -1 }, limit: 50, expand: true, empty: "Inga fonder matchar filtret." });
+    paint($("fundTable"), table("funds-" + state.market, cols, rows, { csv: true, sort: { col: "mv", dir: -1 }, limit: 50, expand: true, empty: "Inga fonder matchar filtret." }));
     $("fundCount").textContent = int(rows.length) + " fonder";
   }
   // Räntefonder och fondandelsfonder får egna kolumner
@@ -4107,9 +4274,9 @@
       { key: "u", label: "I andra fonder", hideSm: true, cell: function (f) { var x = r.funds[f.id]; return x && f.aum ? pctShare(x.unit / f.aum) : "–"; }, value: function (f) { var x = r.funds[f.id]; return x && f.aum ? x.unit / f.aum : null; } },
       { key: "flow", label: "Netto (mkr)", cell: function (f) { var x = r.funds[f.id]; return !x || x.unitFlow == null ? "–" : '<span class="' + cls(x.unitFlow) + '">' + mkr(x.unitFlow, true) + "</span>"; }, value: function (f) { var x = r.funds[f.id]; return x ? x.unitFlow : null; } }
     ];
-    $("fundTable").innerHTML = table("funds-" + kind, cols, rows, { csv: true, sort: { col: "aum", dir: -1 }, empty: "Inga fonder matchar filtret." }) +
+    paint($("fundTable"), table("funds-" + kind, cols, rows, { csv: true, sort: { col: "aum", dir: -1 }, empty: "Inga fonder matchar filtret." }) +
       '<p class="desc section-gap-sm">' + (kind === "rante" ? "Räntefonder har minst hälften av förmögenheten i obligationer och certifikat enligt rapporten till Finansinspektionen. Netto är köp minus sälj av räntepapper under kvartalet." :
-        "Fondandelsfonder har minst hälften av förmögenheten i andra fonder. Netto är köp minus sälj av fondandelar under kvartalet.") + "</p>";
+        "Fondandelsfonder har minst hälften av förmögenheten i andra fonder. Netto är köp minus sälj av fondandelar under kvartalet.") + "</p>");
     $("fundCount").textContent = int(rows.length) + " fonder";
   }
   // De två största tillgångsslagen i fonden (aktier, räntepapper eller fondandelar) som nyckeltal
@@ -4244,7 +4411,7 @@
       }, value: function (r) { return r.d; } },
       { key: "m", label: "Typ", align: "l", hideSm: true, cls: "muted", cell: function (r) { return esc(r.m); }, value: function (r) { return r.m; } }
     ];
-    return '<section class="block"><div class="block-head"><h2>Köp och sälj ' + quarterLabel(state.q) + '</h2><div class="seg" role="group" aria-label="Typ av affär">' +
+    return '<section class="block section-gap"><div class="block-head"><h2>Köp och sälj ' + quarterLabel(state.q) + '</h2><div class="seg" role="group" aria-label="Typ av affär">' +
       seg("all", "Alla") + seg("buy", "Köp") + seg("sell", "Sälj") + "</div></div>" +
       '<p class="desc">' + int(buys.length) + " köp för " + mkr(sum(buys)) + " mkr och " + int(sells.length) + " sälj för " + mkr(-sum(sells)) + " mkr, jämfört med " + quarterLabel(meta.prevId) + "." +
       (rrows && rrows.b.some(function (b) { return b.matured; }) ? " Räntepapper som förfallit räknas inte som sålda." : "") +
@@ -5150,7 +5317,7 @@
           items.push({ kind: "Blankare", label: h.name, sub: h.positions.length + " aktier blankade", href: holderHref(h.name) });
         });
       }
-      var pages = [["Sektorer", "/sektor/"], ["Insynshandel", "#/insyn"], ["Stora ägare och flaggningar", "#/flaggningar"], ["Stora ägare i USA (13D och 13G)", "#/flaggningar-usa"], ["Inflationen och kronan", "#/rantor"], ["Blankning i Norden (Norge, Danmark, Finland)", "#/blankning-norden"], ["Insynshandel i Finland", "#/insyn-finland"], ["Fondernas kassa", "#/kassa"], ["Indexändringar OMXS30 och OMX Stockholm Benchmark", "#/indexandringar"], ["Vem äger börsen", "#/agare"], ["Folkaktierna", "#/agare"], ["Storförvaltarna i USA (13F)", "#/storforvaltare"], ["Berkshire Hathaway", "#/storforvaltare/berkshire"], ["Norska oljefonden", "#/storforvaltare/norges"], ["Insynshandel i USA", "#/insyn-usa"], ["Statsskulden och statens auktioner", "#/rantor"], ["Återköp av egna aktier", "#/aterkop"], ["Nyemissioner", "#/emissioner"], ["Bolagens rapporter och rapportkalender", "#/bolagsrapporter"], ["Börsens reaktion på rapporterna", "#/reaktioner"], ["Large Cap", "#/lista/large-cap"], ["Mid Cap", "#/lista/mid-cap"], ["Small Cap", "#/lista/small-cap"], ["First North", "#/lista/first-north"], ["Räntor", "#/rantor"], ["Räntefonder", "#/fonder/rantefonder"], ["Fondbolag", "#/fondbolag"],["Ordlista och vanliga frågor", "#/ordlista"], ["Blankning", "#/blankning"], ["Blankare", "#/blankare"], ["Kvartalsrapport", "#/rapport"], ["Uppköp", "#/uppkop"], ["Avgiftskollen", "#/avgifter"], ["Risk och avkastning", "#/risk"], ["Kända förvaltare", "#/forvaltare"], ["Min fondportfölj", "#/portfolj"], ["Jämför fonder", "#/jamfor"], ["Om datan", "#/om"], ["Kontakt", "#/kontakt"]];
+      var pages = (OFF.rantor ? [] : [["Inflationen och kronan", "#/rantor"]]).concat([["Sektorer", "/sektor/"], ["Insynshandel", "#/insyn"], ["Stora ägare och flaggningar", "#/flaggningar"], ["Stora ägare i USA (13D och 13G)", "#/flaggningar-usa"], ["Blankning i Norden (Norge, Danmark, Finland)", "#/blankning-norden"], ["Insynshandel i Finland", "#/insyn-finland"], ["Fondernas kassa", "#/kassa"], ["Indexändringar OMXS30 och OMX Stockholm Benchmark", "#/indexandringar"], ["Vem äger börsen", "#/agare"], ["Folkaktierna", "#/agare"], ["Storförvaltarna i USA (13F)", "#/storforvaltare"], ["Berkshire Hathaway", "#/storforvaltare/berkshire"], ["Norska oljefonden", "#/storforvaltare/norges"], ["Insynshandel i USA", "#/insyn-usa"], ["Statsskulden och statens auktioner", "#/rantor"], ["Återköp av egna aktier", "#/aterkop"], ["Nyemissioner", "#/emissioner"], ["Bolagens rapporter och rapportkalender", "#/bolagsrapporter"], ["Börsens reaktion på rapporterna", "#/reaktioner"], ["Large Cap", "#/lista/large-cap"], ["Mid Cap", "#/lista/mid-cap"], ["Small Cap", "#/lista/small-cap"], ["First North", "#/lista/first-north"], ["Räntor", "#/rantor"], ["Räntefonder", "#/fonder/rantefonder"], ["Fondbolag", "#/fondbolag"],["Ordlista och vanliga frågor", "#/ordlista"], ["Blankning", "#/blankning"], ["Blankare", "#/blankare"], ["Kvartalsrapport", "#/rapport"], ["Uppköp", "#/uppkop"], ["Avgiftskollen", "#/avgifter"], ["Risk och avkastning", "#/risk"], ["Kända förvaltare", "#/forvaltare"], ["Min fondportfölj", "#/portfolj"], ["Jämför fonder", "#/jamfor"], ["Om datan", "#/om"], ["Kontakt", "#/kontakt"]]);
       pages.forEach(function (pg) { if (scoreMatch(pg[0], q) >= 0) items.push({ kind: "Sidor", label: pg[0], sub: "", href: pg[1] }); });
       // Inga exakta träffar: sök igen med stavfel tillåtna
       if (!items.length && !search.fuzzy) { search.fuzzy = true; try { runSearch(); } finally { search.fuzzy = false; } return; }
@@ -7192,10 +7359,10 @@
     ["Insynshandel i Finland", "Bolagens anmälningar på Nasdaq Helsingfors", "Varje dag"],
     ["Fondernas avkastning och risk", "Pensionsmyndigheten", "Varje vecka"],
     ["Fondsparandet", "Fondbolagens förening", "Varje månad"],
-    ["Marknadsräntor och kronans kurs", "Riksbanken", "Varje dag"],
-    ["Inflationen och statsskulden", "SCB", "Varje månad"],
-    ["Statens auktioner och statslåneräntan", "Riksgälden", "När nytt publiceras"]
-  ];
+    ["Marknadsräntor och kronans kurs", "Riksbanken", "Varje dag", "rantor"],
+    ["Inflationen och statsskulden", "SCB", "Varje månad", "rantor"],
+    ["Statens auktioner och statslåneräntan", "Riksgälden", "När nytt publiceras", "rantor"]
+  ].filter(function (r) { return !OFF[r[3]]; });
   function sourcesTable() {
     return '<table class="md-table md-stack"><thead><tr><th class="l" scope="col">Vad du ser</th><th class="l" scope="col">Källa</th><th class="l" scope="col">Uppdateras</th></tr></thead><tbody>' +
       SOURCES.map(function (r) { return '<tr><td class="l">' + r[0] + '</td><td class="l">' + r[1] + '</td><td class="l">' + r[2] + "</td></tr>"; }).join("") + "</tbody></table>";
@@ -7214,7 +7381,7 @@
        ["Indexfonder", "Känns igen på namnet. Deras affärer speglar oftast in- och utflöden i fonden snarare än aktiva beslut, så de går att räkna bort."],
        ["Köp flera kvartal i rad", "Räknas på historiken sedan 2018. Kvartal med nettoköp under 0,5 mkr räknas inte."],
        ["Globala aktier", "Aktier noterade utanför Sverige visas om svenska fonder tillsammans äger minst 20 mkr."],
-       ["Räntepapper", 'Obligationer och certifikat visas på fondsidan och under <a href="#/rantor">Makro</a>. Emittenten läses ur värdepapperets namn, och papper som förfallit räknas inte som sålda.']]
+       ["Räntepapper", 'Obligationer och certifikat visas på fondsidan' + (OFF.rantor ? "" : ' och under <a href="#/rantor">Makro</a>') + '. Emittenten läses ur värdepapperets namn, och papper som förfallit räknas inte som sålda.']]
         .map(function (x) { return "<div><dt>" + x[0] + "</dt><dd>" + x[1] + "</dd></div>"; }).join("") + "</dl></section>" +
       '<section class="block section-gap"><div class="block-head"><h2>Källor</h2></div>' + sourcesTable() +
       '<p class="desc after">Allt hämtas automatiskt tre gånger om dagen. Finansinspektionen publicerar kvartalets innehav ungefär tolv veckor efter kvartalsslutet, utan fast datum, och publicerar ibland om äldre kvartal med rättelser. ' +
@@ -7334,6 +7501,8 @@
   }
   var KIND_LABEL = { equity: "Aktiefond", rante: "Räntefond", bland: "Blandfond", fof: "Fondandelsfond", other: "Övrig fond" };
 
+  // Sidan ovanför en emittent i brödsmulorna
+  var ISS_UP = OFF.rantor ? ["#/fonder/rantefonder", "Räntefonder", "Till räntefonderna"] : ["#/rantor", "Makro", "Till räntorna"];
   function issuerHref(key) { return "#/emittent/" + encodeURIComponent(key); }
   function catName(c) { return '<span class="cat-name"><span class="cat-dot cat-' + c + '" aria-hidden="true"></span>' + esc(CAT_LABEL[c] || c) + "</span>"; }
   function share(v, total) { return total ? nf1.format(v / total * 100) + " %" : "–"; }
@@ -7493,7 +7662,7 @@
       { key: "df", label: "Δ fonder", hideSm: true, cell: function (i) { var dd = i.f2 - i.f1; return '<span class="' + cls(dd) + '">' + (dd ? signed(String(dd), dd) : "0") + "</span>"; }, value: function (i) { return i.f2 - i.f1; } },
       { key: "nb", label: "Papper", hideSm: true, cell: function (i) { return int(i.n); }, value: function (i) { return i.n; } }
     ];
-    $("issuerTable").innerHTML = table("issuers", cols, rows, { sort: { col: "v", dir: -1 }, limit: 50, expand: true, csv: true, empty: "Ingen emittent matchar sökningen." });
+    paint($("issuerTable"), table("issuers", cols, rows, { sort: { col: "v", dir: -1 }, limit: 50, expand: true, csv: true, empty: "Ingen emittent matchar sökningen." }));
     $("rateCount").textContent = int(rows.length) + " emittenter";
   }
 
@@ -7512,15 +7681,15 @@
 
   function viewIssuer(key) {
     var hasRates = needRates();
-    if (!hasRates) return failed("rates-" + state.q) ? notFound("Räntedata saknas", "Fondernas räntepapper finns inte för " + quarterLabel(state.q) + ". Välj ett annat kvartal överst.", "#/rantor", "Till räntorna") : loadingBlock();
+    if (!hasRates) return failed("rates-" + state.q) ? notFound("Räntedata saknas", "Fondernas räntepapper finns inte för " + quarterLabel(state.q) + ". Välj ett annat kvartal överst.", ISS_UP[0], ISS_UP[2]) : loadingBlock();
     var r = ratesData(), i = r.byKey[key];
-    if (!i) return notFound("Emittenten finns inte", "Ingen svensk fond ägde räntepapper från emittenten " + quarterLabel(state.q) + ".", "#/rantor", "Till räntorna");
+    if (!i) return notFound("Emittenten finns inte", "Ingen svensk fond ägde räntepapper från emittenten " + quarterLabel(state.q) + ".", ISS_UP[0], ISS_UP[2]);
     document.title = i.name + " – obligationer som fonderna äger – Fondinsyn";
     var Q = quarterLabel(state.q), P = quarterLabel(r.meta.prevId);
     var metaParts = [CAT_LABEL[i.cat]];
     if (i.sector) metaParts.push(i.sector);
     if (i.country) metaParts.push(countryName(i.country));
-    var html = '<div class="page-head"><div class="crumbs"><a href="#/rantor">Makro</a> / ' + esc(i.name) + '</div><div class="title-row"><div class="title-main">' + avatar(i.name) +
+    var html = '<div class="page-head"><div class="crumbs"><a href="' + ISS_UP[0] + '">' + ISS_UP[1] + "</a> / " + esc(i.name) + '</div><div class="title-row"><div class="title-main">' + avatar(i.name) +
       "<h1>" + esc(i.name) + '</h1></div></div><p class="meta">' + metaParts.map(esc).join(" · ") + "</p></div>";
     html += '<dl class="figures">' + fig("Fondernas innehav", bigSek(i.v2), Q) +
       fig("Nettoköp", '<span class="' + cls(i.flow) + '">' + bigSek(i.flow, true) + "</span>", "sedan " + P) +
@@ -7648,7 +7817,7 @@
     om: { label: "Om Fondinsyn", items: [["om", "Om datan", "#/om"], ["metod", "Metodrapport", "#/metod"], ["ordlista", "Ordlista", "#/ordlista"], ["data", "Data och API", "/oppen-data/"], ["kontakt", "Kontakt", "#/kontakt"]] }
   };
   // Sidor som hör till en avdelning i menyraden (blankning, uppköp och insynshandel under Aktier, ägarandel och sparande under Fonder, emittenterna under Räntor)
-  var PAGE_SECTION = { aktie: "aktier", sektor: "aktier", bolagsrapporter: "aktier", reaktioner: "aktier", lista: "aktier", aterkop: "aktier", emissioner: "aktier", flaggningar: "aktier", "flaggningar-usa": "aktier", agare: "aktier", storforvaltare: "aktier", "insyn-usa": "aktier", "insyn-finland": "aktier", "blankning-norden": "aktier", insyn: "aktier", blankning: "aktier", blankare: "aktier", uppkop: "aktier", rantor: "rantor", emittent: "rantor",
+  var PAGE_SECTION = { aktie: "aktier", sektor: "aktier", bolagsrapporter: "aktier", reaktioner: "aktier", lista: "aktier", aterkop: "aktier", emissioner: "aktier", flaggningar: "aktier", "flaggningar-usa": "aktier", agare: "aktier", storforvaltare: "aktier", "insyn-usa": "aktier", "insyn-finland": "aktier", "blankning-norden": "aktier", insyn: "aktier", blankning: "aktier", blankare: "aktier", uppkop: "aktier", rantor: "rantor", emittent: OFF.rantor ? "fonder" : "rantor",
     fond: "fonder", fondbolag: "fonder", sparande: "fonder", kassa: "fonder", indexandringar: "aktier", agarandel: "aktier", forvaltare: "fonder", avgifter: "fonder", risk: "fonder", jamfor: "fonder",
     ordlista: "om", kontakt: "om", metod: "om", data: "om" };
   // Aktier, Fonder och Om i menyraden fälls ut med avdelningens sidor, i stället för en rad med flikar på sidan
@@ -7656,6 +7825,7 @@
   var DD_SECTIONS = { aktier: 1, fonder: 1, om: 1 };
   // På mobilen blir flikarna en rullgardin, så att de inte tar flera rader
   function addSubnav(section, navKey) {
+    if (app.querySelector(":scope > .subnav, :scope > .subnav-pick")) return; // ligger kvar när samma sida ritas om
     var sec = SECTIONS[section], solo = DD_SECTIONS[section];
     app.insertAdjacentHTML("afterbegin", (solo ? "" : '<nav class="subnav" aria-label="' + esc(sec.label) + '">' + sec.items.map(function (it) {
       return '<a href="' + it[2] + '"' + (it[0] === navKey ? ' aria-current="page"' : "") + ">" + it[1] + "</a>";
@@ -7728,7 +7898,17 @@
       '<div class="page-head"><div class="sk sk-title w40"></div><div class="sk sk-line w70"></div></div>' + loadingBlock();
   })();
 
-  function render() {
+  // En färdigbyggd aktie- eller fondsida får ligga kvar tills det som sidan hämtar har kommit (högst 1,2 sekunder), så att
+  // allt byts i ett steg. Annars trycks innehållet nedåt när avkastningen och bolagets siffror fylls i.
+  var holdFrom = 0;
+  function holdStatic(page) {
+    if (lastRouteKey !== "" || location.hash || (page !== "aktie" && page !== "fond") || !app.querySelector("h1")) return false;
+    if (!Object.keys(state.loading).some(function (k) { return state.loading[k] === "pending"; })) return false;
+    if (!holdFrom) { holdFrom = Date.now(); setTimeout(function () { if (lastRouteKey === "") render(); }, 1250); }
+    return Date.now() - holdFrom < 1200;
+  }
+
+  function render(sameCharts) {
     if (!state.q || !quarterData() || !quarterData().se) return;
     var r = route();
     if (state.restoreQ && r.page !== "rapport") {
@@ -7771,7 +7951,7 @@
       case "ordlista": html = viewGlossary(r.arg); break;
       case "om": html = viewAbout(); break;
       case "kontakt": html = viewContact(); break;
-      case "rantor": html = viewRates(); break;
+      case "rantor": if (OFF.rantor) { location.replace("#/"); return; } html = viewRates(); break;
       case "dubbelsignal": location.replace("#/insyn"); return;
       case "sparande": html = viewSavings(); break;
       case "agarandel": html = viewOwnership(); break;
@@ -7786,9 +7966,12 @@
       case "oversikt": html = viewOverview(); break;
       default: html = viewNotFound();
     }
-    if (html !== null) app.innerHTML = keepUnits(html);
-    // Mjuk övergång när man byter sida, men inte när samma sida ritas om efter att mer data laddats
+    if (holdStatic(r.page)) { if (pageTitle) document.title = pageTitle; return; }
     var routeKey = r.page + "/" + r.arg + "/" + r.arg2;
+    // En ny sida ritas från grunden, samma sida byter bara ut det som ändrats
+    if (routeKey !== lastRouteKey) { app.__raw = null; app.style.minHeight = ""; }
+    if (html !== null) paint(app, keepUnits(html));
+    // Mjuk övergång när man byter sida, men inte när samma sida ritas om efter att mer data laddats
     if (html !== null && routeKey !== lastRouteKey && lastRouteKey !== "") {
       // Sidans delar glider in i tur och ordning (inte vid första laddningen, då ska innehållet synas direkt)
       Array.prototype.forEach.call(app.children, function (c, i) { c.style.setProperty("--i", Math.min(i, 8)); });
@@ -7805,17 +7988,18 @@
     if (r.page === "aktier") renderStockTable();
     if (r.page === "fonder") renderFundTable();
     if (r.page === "rantor") renderIssuerTable();
-    drawCharts();
+    drawCharts(sameCharts === true);
     lazyLoad();
-    // Tabellerna får avsnittets rubrik som namn, så att skärmläsare kan skilja dem åt
-    Array.prototype.forEach.call(app.querySelectorAll("table:not([aria-label]):not([aria-labelledby])"), function (t, i) {
+    // Tabellerna får avsnittets rubrik som namn, så att skärmläsare kan skilja dem åt. Rubriker som ligger kvar vid en
+    // mjuk omritning behåller sitt id, så numret räknas vidare i stället för att börja om
+    app.querySelectorAll('table:not([aria-label]):not([aria-labelledby]), table[aria-labelledby^="tbl-h"]').forEach(function (t) {
       var sec = t.closest("section, .block, .know-card"), h = sec && sec.querySelector("h2, h3");
-      if (!h) return;
-      if (!h.id) h.id = "tbl-h" + i;
+      if (!h) { t.removeAttribute("aria-labelledby"); return; }
+      if (!h.id) h.id = "tbl-h" + (++tblSeq);
       t.setAttribute("aria-labelledby", h.id);
     });
     // Sidan markeras i menyn, och dess avdelning i menyraden och flikraden
-    var navKey = { aktie: "aktier", fond: "fonder", blankare: "blankning", emittent: "rantor", reaktioner: "bolagsrapporter", "insyn-usa": "insyn", "insyn-finland": "insyn", "flaggningar-usa": "flaggningar", "blankning-norden": "blankning" }[r.page] || r.page;
+    var navKey = { aktie: "aktier", fond: "fonder", blankare: "blankning", emittent: OFF.rantor ? "fonder" : "rantor", reaktioner: "bolagsrapporter", "insyn-usa": "insyn", "insyn-finland": "insyn", "flaggningar-usa": "flaggningar", "blankning-norden": "blankning" }[r.page] || r.page;
     var section = PAGE_SECTION[r.page] || navKey;
     document.querySelectorAll("[data-nav]").forEach(function (a) {
       var key = a.getAttribute("data-nav"), top = a.closest(".mainnav, .tabbar");
@@ -8008,6 +8192,7 @@
   function countUp() {
     if (reduceMotion) return;
     app.querySelectorAll(".count").forEach(function (el, n) {
+      if (el.__counting) return; // räknas redan upp, texten är inte färdig
       if (el.closest(".toolbar")) return; // antalet rader ("538 rapporter") ska stämma direkt när man filtrerar
       var txt = el.textContent, key = lastRouteKey + "|" + n + "|" + txt;
       if (counted[key]) return;
@@ -8027,10 +8212,12 @@
       var step = function (ts) {
         if (t0 == null) t0 = ts;
         var k = Math.min(1, (ts - t0) / dur), e = 1 - Math.pow(1 - k, 4);
-        el.textContent = k < 1 ? m[1] + fmt.format(target * e) + m[3] : txt;
-        if (k < 1) requestAnimationFrame(step); else el.style.minWidth = "";
+        if (el.textContent !== shown) { el.style.minWidth = ""; el.__counting = false; return; } // siffran har bytts under tiden
+        el.textContent = shown = k < 1 ? m[1] + fmt.format(target * e) + m[3] : txt;
+        if (k < 1) requestAnimationFrame(step); else { el.style.minWidth = ""; el.__counting = false; }
       };
-      el.textContent = m[1] + fmt.format(0) + m[3];
+      el.__counting = true;
+      var shown = el.textContent = m[1] + fmt.format(0) + m[3];
       requestAnimationFrame(step);
     });
   }
@@ -8222,7 +8409,7 @@
       return;
     }
     var sv = e.target.closest("[data-sav-type]");
-    if (sv) { savingsState.type = sv.getAttribute("data-sav-type"); var sy = window.scrollY; render(); window.scrollTo(0, sy); return; }
+    if (sv) { savingsState.type = sv.getAttribute("data-sav-type"); redraw(); return; }
     var rp = e.target.closest("[data-rep-pick]");
     if (rp) {
       repPick.market = rp.getAttribute("data-rep-pick");
@@ -8233,7 +8420,7 @@
     var mk = e.target.closest("[data-market]");
     if (mk) {
       setMarket(mk.getAttribute("data-market"));
-      if (mk.closest("#marketSwitch, .rep-market")) { render(); toast(mk.getAttribute("data-market") === "world" ? "Visar globala aktier" : "Visar svenska aktier"); }
+      if (mk.closest("#marketSwitch, .rep-market")) { redraw(); toast(mk.getAttribute("data-market") === "world" ? "Visar globala aktier" : "Visar svenska aktier"); }
       return; // länkar med data-market (brödsmulor) navigerar som vanligt
     }
     // Sök
@@ -8256,7 +8443,7 @@
       syncWatchCount(added);
       if (added) toast("Sparad i Min bevakning, stjärnan uppe till höger");
       // På bevakningssidan ritas listan om, annars byts bara knappen
-      if (route().page === "bevakning") { var sy0 = window.scrollY; render(); window.scrollTo(0, sy0); return; }
+      if (route().page === "bevakning") { redraw(); return; }
       wt.outerHTML = starBtn(kind, wid);
       var again0 = document.querySelector('[data-watch="' + key0 + '"]');
       if (again0) again0.focus();
@@ -8275,7 +8462,7 @@
     if (pfRm) {
       var rid = pfRm.getAttribute("data-pf-remove");
       savePortfolio(loadPortfolio().filter(function (x) { return x.id !== rid; }));
-      render();
+      redraw();
       return;
     }
     var adopt = e.target.closest("[data-pf-adopt]");
@@ -8298,25 +8485,25 @@
     }
 
     var insPeriod = e.target.closest("[data-ins-period]");
-    if (insPeriod) { insiderFilter.period = insPeriod.getAttribute("data-ins-period"); var py = window.scrollY; render(); window.scrollTo(0, py); return; }
+    if (insPeriod) { insiderFilter.period = insPeriod.getAttribute("data-ins-period"); redraw(); return; }
     var insOwn = e.target.closest("[data-ins-own]");
-    if (insOwn) { insiderFilter.own = insOwn.getAttribute("data-ins-own") === "true"; var oy = window.scrollY; render(); window.scrollTo(0, oy); return; }
+    if (insOwn) { insiderFilter.own = insOwn.getAttribute("data-ins-own") === "true"; redraw(); return; }
     var insKind = e.target.closest("[data-ins-kind]");
-    if (insKind) { insiderFilter.kind = insKind.getAttribute("data-ins-kind"); var iy = window.scrollY; render(); window.scrollTo(0, iy); return; }
+    if (insKind) { insiderFilter.kind = insKind.getAttribute("data-ins-kind"); redraw(true); return; }
     var fundTab = e.target.closest("[data-fund-tab]");
-    if (fundTab) { state.fundTab = fundTab.getAttribute("data-fund-tab"); var ty = window.scrollY; render(); window.scrollTo(0, ty); return; }
+    if (fundTab) { state.fundTab = fundTab.getAttribute("data-fund-tab"); redraw(); return; }
     var dp = e.target.closest("[data-double-period]");
-    if (dp) { doubleFilter.period = dp.getAttribute("data-double-period"); var dy = window.scrollY; render(); window.scrollTo(0, dy); return; }
+    if (dp) { doubleFilter.period = dp.getAttribute("data-double-period"); redraw(); return; }
     var nc = e.target.closest("[data-nordic-cc]");
-    if (nc) { nordicState.cc = nc.getAttribute("data-nordic-cc"); var ny = window.scrollY; render(); window.scrollTo(0, ny); return; }
+    if (nc) { nordicState.cc = nc.getAttribute("data-nordic-cc"); redraw(); return; }
     var rr = e.target.closest("[data-rate-range]");
-    if (rr) { rateState.range = +rr.getAttribute("data-rate-range"); var ry2 = window.scrollY; render(); window.scrollTo(0, ry2); return; }
+    if (rr) { rateState.range = +rr.getAttribute("data-rate-range"); redraw(); return; }
     var fundTr = e.target.closest("[data-fund-trades]");
-    if (fundTr) { fundTradeFilter = fundTr.getAttribute("data-fund-trades"); var ry = window.scrollY; render(); window.scrollTo(0, ry); return; }
+    if (fundTr) { fundTradeFilter = fundTr.getAttribute("data-fund-trades"); redraw(); return; }
     var showAllBtn = e.target.closest("[data-show-all]");
-    if (showAllBtn) { var sk = showAllBtn.getAttribute("data-show-all"); state.showAll[sk] = !state.showAll[sk]; var sy2 = window.scrollY; render(); window.scrollTo(0, sy2); return; }
+    if (showAllBtn) { var sk = showAllBtn.getAttribute("data-show-all"); state.showAll[sk] = !state.showAll[sk]; redraw(true); return; }
     var shMin = e.target.closest("[data-short-min]");
-    if (shMin) { shortFilter.min = +shMin.getAttribute("data-short-min"); var sy = window.scrollY; render(); window.scrollTo(0, sy); return; }
+    if (shMin) { shortFilter.min = +shMin.getAttribute("data-short-min"); redraw(); return; }
     if (e.target.id === "repShare") {
       var rb = e.target, rurl = rb.getAttribute("data-url");
       if (navigator.clipboard) navigator.clipboard.writeText(rurl).then(function () { rb.textContent = "Länken är kopierad"; }, function () {});
@@ -8327,7 +8514,7 @@
     if (fs) {
       if (fs.hasAttribute("data-fee-scope")) feeFilter.scope = fs.getAttribute("data-fee-scope");
       else feeFilter.list = fs.getAttribute("data-fee-list");
-      render();
+      redraw();
       return;
     }
     var b = e.target.closest("[data-sort]");
@@ -8340,9 +8527,10 @@
       cur = th.hasAttribute("aria-sort") ? { col: c, dir: th.getAttribute("aria-sort") === "ascending" ? 1 : -1 } : null;
     }
     state.sorts[key] = cur && cur.col === c ? { col: c, dir: -cur.dir } : { col: c, dir: text ? 1 : -1 };
+    softUntil = Date.now() + 3000;
     if (key.indexOf("stocks-") === 0) renderStockTable();
     else if (key.indexOf("funds-") === 0) renderFundTable();
-    else { var y = window.scrollY; render(); window.scrollTo(0, y); }
+    else redraw(true);
     var again = document.querySelector('[data-sort="' + key + ":" + c + '"]');
     if (again) again.focus({ preventScroll: true });
   });
@@ -8354,8 +8542,9 @@
       if (!f) return formError("pfMsg", "pfFund", missingFund("pfFund", "Välj en fond i listan."));
       if (!(amount > 0)) return formError("pfMsg", "pfAmount", "Fyll i hur många kronor du har i fonden.");
       addToPortfolio(f.id, amount);
-      render();
-      if ($("pfFund")) $("pfFund").focus();
+      redraw();
+      // Formuläret ligger kvar när sidan ritas om, så det töms för nästa fond
+      if ($("pfForm")) { $("pfForm").reset(); $("pfMsg").textContent = ""; $("pfFund").focus(); }
     }
     if (e.target.id === "cmpForm") {
       e.preventDefault();
@@ -8394,8 +8583,8 @@
   document.addEventListener("change", function (e) {
     var id = e.target.id;
     if (id === "subnavPick") { var v = e.target.value; if (v.charAt(0) === "#") location.hash = v; else location.href = v; return; }
-    if (id === "insMin") { insiderFilter.min = +e.target.value; var my = window.scrollY; render(); window.scrollTo(0, my); return; }
-    if (id === "repsPer" || id === "repsList") { reportsFilter[id === "repsPer" ? "per" : "list"] = e.target.value; var ry = window.scrollY; render(); window.scrollTo(0, ry); return; }
+    if (id === "insMin") { insiderFilter.min = +e.target.value; redraw(true); return; }
+    if (id === "repsPer" || id === "repsList") { reportsFilter[id === "repsPer" ? "per" : "list"] = e.target.value; redraw(); return; }
     if (id === "stockSector") { stockFilter.sector = e.target.value; renderStockTable(); }
     if (id === "stockMin") { stockFilter.min = e.target.value; renderStockTable(); }
     if (id === "fundCo") { fundFilter.co = e.target.value; renderFundTable(); }
@@ -8411,7 +8600,10 @@
       var p = loadPortfolio();
       p.forEach(function (x) { if (x.id === pid) x.amount = val > 0 ? val : x.amount; });
       savePortfolio(p);
-      render();
+      redraw();
+      // Ett ogiltigt belopp sparas inte: rutan visar beloppet som gäller
+      var kept = p.filter(function (x) { return x.id === pid; })[0];
+      if (kept && document.contains(e.target)) e.target.value = Math.round(kept.amount);
     }
     if (id === "repQ") {
       repPick.q = e.target.value;
@@ -8422,7 +8614,7 @@
       state.excludeIndex = e.target.checked;
       store("ff-exclude-index", state.excludeIndex);
       recomputeAll();
-      render();
+      redraw();
       var nf = quarterData().se ? quarterData().se.totals.funds : 0;
       toast(state.excludeIndex ? "Indexfonderna räknas bort · " + int(nf) + " fonder kvar" : "Alla fonder räknas med · " + int(nf) + " fonder");
     }
