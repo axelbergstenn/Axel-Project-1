@@ -663,7 +663,7 @@
     return live;
   }
   // Animationer bara när besökaren själv har klickat, inte när sidan fylls på med data vid laddningen
-  var softUntil = 0, frameJobs = null;
+  var softUntil = 0, frameJobs = null, tblSeq = 0;
   // Körs precis före uppritningen, när webbläsaren ändå räknar ut layouten: då räknas den bara en gång per klick
   function beforePaint(job) {
     if (frameJobs) { frameJobs.push(job); return; }
@@ -7979,11 +7979,12 @@
     if (r.page === "rantor") renderIssuerTable();
     drawCharts(sameCharts === true);
     lazyLoad();
-    // Tabellerna får avsnittets rubrik som namn, så att skärmläsare kan skilja dem åt
-    Array.prototype.forEach.call(app.querySelectorAll("table:not([aria-label]):not([aria-labelledby])"), function (t, i) {
+    // Tabellerna får avsnittets rubrik som namn, så att skärmläsare kan skilja dem åt. Rubriker som ligger kvar vid en
+    // mjuk omritning behåller sitt id, så numret räknas vidare i stället för att börja om
+    app.querySelectorAll('table:not([aria-label]):not([aria-labelledby]), table[aria-labelledby^="tbl-h"]').forEach(function (t) {
       var sec = t.closest("section, .block, .know-card"), h = sec && sec.querySelector("h2, h3");
-      if (!h) return;
-      if (!h.id) h.id = "tbl-h" + i;
+      if (!h) { t.removeAttribute("aria-labelledby"); return; }
+      if (!h.id) h.id = "tbl-h" + (++tblSeq);
       t.setAttribute("aria-labelledby", h.id);
     });
     // Sidan markeras i menyn, och dess avdelning i menyraden och flikraden
