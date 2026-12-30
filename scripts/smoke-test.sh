@@ -69,6 +69,10 @@ ROUTES=(
   "/#/om|om"
   "/#/kontakt|kontakt"
 )
+# Är Makro avstängd (data-off i index.html) leder adressen till startsidan
+if grep -q '<html[^>]*data-off="[^"]*rantor' "$SITE/index.html"; then
+  for i in "${!ROUTES[@]}"; do [ "${ROUTES[$i]}" = "/rantor/|rantor" ] && ROUTES[$i]="/rantor/|oversikt"; done
+fi
 
 check() {
   local path="$1" page="$2" dom problems=""

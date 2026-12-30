@@ -715,6 +715,15 @@ function Image($name, $svg) {
 # ---------- Sidor ----------
 
 $template = [System.IO.File]::ReadAllText((Join-Path $Site "index.html"), [System.Text.Encoding]::UTF8)
+# Sidor som är avstängda tills vidare: <html data-off="rantor"> i index.html (samma strömbrytare som i app.js).
+# Länkarna dit (data-part) tas bort ur mallen, och sidan byggs inte.
+$OffPages = @([regex]::Match($template, '<html[^>]*\sdata-off="([^"]*)"').Groups[1].Value -split '\s+' | Where-Object { $_ })
+foreach ($off in $OffPages) {
+  $template = [regex]::Replace($template, '[ \t]*<(a|h2|span)\b[^>]*\sdata-part="' + [regex]::Escape($off) + '"[^>]*>.*?</\1>\n?', "")
+}
+$MakroOff = $OffPages -contains "rantor"
+# Sidan ovanför en emittent: länken i brödsmulorna, dess text, och namn och adress till sökmotorernas brödsmulor
+$IssUp = if ($MakroOff) { @("/#/fonder/rantefonder", "Räntefonder", "Fonder", "fonder/") } else { @("/rantor/", "Makro", "Makro", "rantor/") }
 function TagOf($pattern) {
   $m = [regex]::Match($template, $pattern)
   if (-not $m.Success) { throw "Hittar inte $pattern i index.html" }
@@ -791,7 +800,7 @@ function Page($rel, $route, $title, $desc, $image, $content, $Crumbs, $Ld, [swit
   $t = $t.Replace($tag.ogImage, '<meta property="og:image" content="' + (Esc ($BaseUrl + "/" + $image)) + '">')
   $t = $t.Replace($tag.canon, '<link rel="canonical" href="' + (Esc $url) + '">')
   # Sidor på engelska, och länkar mellan språkversionerna (hreflang) när $Alt är den andra versionens adress
-  if ($Lang -eq "en") { $t = $t.Replace('<html lang="sv">', '<html lang="en">').Replace('<meta property="og:locale" content="sv_SE">', '<meta property="og:locale" content="en_GB">') }
+  if ($Lang -eq "en") { $t = $t.Replace('<html lang="sv"', '<html lang="en"').Replace('<meta property="og:locale" content="sv_SE">', '<meta property="og:locale" content="en_GB">') }
   if ($Alt) {
     $svUrl = if ($Lang -eq "en") { $BaseUrl + "/" + $Alt } else { $url }; $enUrl = if ($Lang -eq "en") { $url } else { $BaseUrl + "/" + $Alt }
     $canonNow = '<link rel="canonical" href="' + (Esc $url) + '">'
@@ -1653,7 +1662,7 @@ if ($ratesLight -and $issLatest) {
     $lead = "Svenska fonder äger obligationer och certifikat från $($i.name) för $(BigSek $i.v2) ($asOf), fördelat på $(Plural $i.f2 'fond' 'fonder')."
     if ([math]::Abs($i.flow) -ge 1e6) { $lead += $(if ($i.flow -gt 0) { " Under $QL nettoköpte fonderna för $(BigSek $i.flow)." } else { " Under $QL nettosålde fonderna för $(BigSek (-$i.flow))." }) }
     if ($top.Count) { $lead += " Största ägare är " + (JoinSv $top) + "." }
-    $content = (PageHead (A "/rantor/" "Makro") $i.name @() (Esc $catName)) +
+    $content = (PageHead (A $IssUp[0] $IssUp[1]) $i.name @() (Esc $catName)) +
       '<p class="lead">' + (Esc $lead) + "</p>" +
       '<dl class="figures">' + (Fig "Fondernas innehav" (BigSek $i.v2)) + (Fig "Nettoköp $QL" (Colored $i.flow (BigSek $i.flow -Sign))) + (Fig "Fonder som äger" (Num0 $i.f2)) + (Fig "Värdepapper" (Num0 $i.n)) + "</dl>" +
       '<div class="grid-2 section-gap">' + (Block "Fonder som äger" (Table @("Fond", "Innehav (mkr)", "Nettoköp (mkr)") @($hRows)) "") + (Block "Värdepapper" (Table @("Värdepapper", "Innehav (mkr)", "Fonder") @($bRows)) "") + "</div>" +
@@ -1662,10 +1671,11 @@ if ($ratesLight -and $issLatest) {
     $img = Image "emittent-$($i.key)" (OgSvg $i.name "$catName · obligationer som svenska fonder äger" $stats "Största ägare" $null (($top | Select-Object -First 3) -join " · "))
     Page "emittent/$($i.key)/" "emittent/$($i.key)" (PageTitle $i.name "obligationer som fonderna äger" "obligationer") `
       "$($i.name): svenska fonder äger obligationer för $(BigSek $i.v2) ($asOf). Se vilka fonder som äger, köper och säljer bolagets obligationer och certifikat." `
-      $img $content -Crumbs @("Makro", "rantor/", $i.name, "emittent/$($i.key)/")
+      $img $content -Crumbs @($IssUp[2], $IssUp[3], $i.name, "emittent/$($i.key)/")
   }
 
-  # Översikten /rantor/
+  # Översikten /rantor/ (är sidan avstängd leder adressen till startsidan, se RedirectPage längre ner)
+  if (-not $MakroOff) {
   $catRows = foreach ($c in $RateCat.Keys) {
     $row = @($ratesLight.cats | Where-Object { $_[0] -eq $c })[0]
     if (-not $row -or [double]$row[2] -le 0) { continue }
@@ -1685,7 +1695,8 @@ if ($ratesLight -and $issLatest) {
   $img = Image "rantor" (OgSvg "Makro" "Räntorna, inflationen, kronan och fondernas räntepapper" $stats "Mest köpta emittenter" $null ((@($rBuys | Select-Object -First 3 | ForEach-Object { $_.name })) -join " · "))
   Page "rantor/" "rantor" "Makro: räntorna, inflationen och kronan | Fondinsyn" "Styrräntan och marknadsräntorna, inflationen, kronan och statens lån, och vilka obligationer svenska fonder äger, köper och säljer." `
     $img $content -Crumbs @("Makro", "rantor/")
-  Write-Host "  räntesidor: /rantor/ och $($issPages.Count) emittenter"
+  }
+  Write-Host "  räntesidor: $(if ($MakroOff) { 'Makro är avstängd, ' } else { '/rantor/ och ' })$($issPages.Count) emittenter"
 }
 # ---------- Öppen data: CSV-filer och sidan /oppen-data/ ----------
 # CSV med semikolon och decimalkomma så att filerna öppnas rätt i svenska Excel.
@@ -1742,7 +1753,7 @@ $srcRows = NewList
 $srcRows.Add(@("Fondernas innehav", (A "https://www.fi.se/sv/vara-register/fondinnehav/fondinnehav-per-kvartal/" "Finansinspektionen, fondinnehav per kvartal"), "Varje kvartal, ungefär tolv veckor efter kvartalsslut", "$QL (innehav $asOf)"))
 $srcRows.Add(@("Avgifter och risk", "Samma kvartalsrapporter till FI", "Varje kvartal", $QL))
 $srcRows.Add(@("Räntepapper och fondandelar", "Samma kvartalsrapporter till FI", "Varje kvartal", $QL))
-$srcRows.Add(@("Marknadsräntor", (A "https://www.riksbank.se/sv/statistik/rantor-och-valutakurser/" "Riksbanken"), "Varje bankdag", "Hämtas tre gånger om dagen"))
+if (-not $MakroOff) { $srcRows.Add(@("Marknadsräntor", (A "https://www.riksbank.se/sv/statistik/rantor-och-valutakurser/" "Riksbanken"), "Varje bankdag", "Hämtas tre gånger om dagen")) }
 $srcRows.Add(@("Blankning", (A "https://www.fi.se/sv/vara-register/fis-marknadsregister/blankning/register/" "Finansinspektionen, blankningsregistret"), "Varje dag", "Hämtas tre gånger om dagen"))
 $srcRows.Add(@("Insynshandel", (A "https://marknadssok.fi.se/publiceringsklient" "Finansinspektionen, insynsregistret"), "Varje dag, arkiv sedan 2019", "Hämtas tre gånger om dagen"))
 $srcRows.Add(@("Uppköpserbjudanden", (A "https://www.fi.se/sv/vara-register/fis-marknadsregister/prospekt/register/" "Finansinspektionen, prospektregistret"), "Varje dag", "Hämtas tre gånger om dagen"))
@@ -1758,6 +1769,7 @@ foreach ($x in @(@("data/index.json", "Vilka kvartal som finns"), @("data/$Q.jso
     @("data/profiles.json", "Aktiv andel, tio största och antal aktier per fond"), @("data/shorts.json", "Blankning per bolag och innehavare"),
     @("data/insider.json", "Insynshandel i aktier, senaste 90 dagarna"), @("data/offers.json", "Uppköpserbjudanden och budpremier"), @("data/perf.json", "Avkastning per fond"),
     @("data/$Q-rates.json", "Räntepapper: emittenter, kategorier, löptider och nyckeltal per fond"), @("data/rates-market.json", "Marknadsräntor från Riksbanken, en notering per vecka"))) {
+  if ($MakroOff -and $x[0] -eq "data/rates-market.json") { continue }
   $apiRows.Add(@(('<code>/' + $x[0] + '</code>'), (Esc $x[1])))
 }
 # ---------- Inbäddning, RSS-flöden och öppet dataset ----------
@@ -2425,13 +2437,14 @@ Write-Host "  sidor för sökmotorer: insyn, blankning, uppköp, avgiftskollen, 
 
 # ---------- Borttagna sidor: /signaler/ och /dubbelsignal/ leder till insynshandeln ----------
 # Signalsidorna är borttagna. Gamla länkar och sökträffar skickas vidare i stället för att ge en tom sida.
-function RedirectPage($rel, $to) {
+function RedirectPage($rel, $to, $text = "Gå till insynshandeln") {
   Save ($rel + "index.html") ('<!doctype html><html lang="sv"><head><meta charset="utf-8"><meta name="robots" content="noindex">' +
     '<link rel="canonical" href="' + $BaseUrl + $to + '"><meta http-equiv="refresh" content="0; url=' + $to + '"><title>Fondinsyn</title></head>' +
-    '<body><p><a href="' + $to + '">Gå till insynshandeln</a></p></body></html>')
+    '<body><p><a href="' + $to + '">' + $text + '</a></p></body></html>')
 }
 RedirectPage "dubbelsignal/" "/insyn/"
 RedirectPage "signaler/" "/insyn/"
+if ($MakroOff) { RedirectPage "rantor/" "/" "Gå till startsidan" }
 
 # ---------- Fondsparandet: /sparande/ (månadsstatistik ur data/flows.json, samma sida som viewSavings i app.js) ----------
 $flowsData = $null
@@ -2589,7 +2602,7 @@ $about = '<section class="about-card" aria-label="Om Fondinsyn"><div class="ac-t
   '<div><dt>Fondernas innehav</dt><dd>Varje kvartal</dd><span>Finansinspektionen</span></div>' +
   '<div><dt>Insynshandel och blankning</dt><dd>Varje dag</dd><span>Finansinspektionen</span></div>' +
   '<div><dt>Fondsparandet</dt><dd>Varje månad</dd><span>Fondbolagens förening</span></div>' +
-  '<div><dt>Räntor och avkastning</dt><dd>Dag och vecka</dd><span>Riksbanken, Pensionsmyndigheten</span></div></dl>' +
+  $(if ($MakroOff) { '<div><dt>Fondernas avkastning</dt><dd>Varje vecka</dd><span>Pensionsmyndigheten</span></div></dl>' } else { '<div><dt>Räntor och avkastning</dt><dd>Dag och vecka</dd><span>Riksbanken, Pensionsmyndigheten</span></div></dl>' }) +
   '<p class="ac-stamp">Senast uppdaterad ' + $hmStampText + '</p></section>'
 $intro = '<section class="rep-card" aria-label="Kvartalsrapporten"><div class="rc-top"><p class="kicker">Kvartalsrapporten för ' + $QL + ', svenska aktier</p>' +
   '<div class="rc-controls" role="group" aria-label="Välj kvartal och marknad"><select class="select-sm" id="repQ" aria-label="Kvartal">' +
