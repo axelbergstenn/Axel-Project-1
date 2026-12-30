@@ -7898,6 +7898,16 @@
       '<div class="page-head"><div class="sk sk-title w40"></div><div class="sk sk-line w70"></div></div>' + loadingBlock();
   })();
 
+  // En färdigbyggd aktie- eller fondsida får ligga kvar tills det som sidan hämtar har kommit (högst 1,2 sekunder), så att
+  // allt byts i ett steg. Annars trycks innehållet nedåt när avkastningen och bolagets siffror fylls i.
+  var holdFrom = 0;
+  function holdStatic(page) {
+    if (lastRouteKey !== "" || location.hash || (page !== "aktie" && page !== "fond") || !app.querySelector("h1")) return false;
+    if (!Object.keys(state.loading).some(function (k) { return state.loading[k] === "pending"; })) return false;
+    if (!holdFrom) { holdFrom = Date.now(); setTimeout(function () { if (lastRouteKey === "") render(); }, 1250); }
+    return Date.now() - holdFrom < 1200;
+  }
+
   function render(sameCharts) {
     if (!state.q || !quarterData() || !quarterData().se) return;
     var r = route();
@@ -7956,6 +7966,7 @@
       case "oversikt": html = viewOverview(); break;
       default: html = viewNotFound();
     }
+    if (holdStatic(r.page)) { if (pageTitle) document.title = pageTitle; return; }
     var routeKey = r.page + "/" + r.arg + "/" + r.arg2;
     // En ny sida ritas från grunden, samma sida byter bara ut det som ändrats
     if (routeKey !== lastRouteKey) { app.__raw = null; app.style.minHeight = ""; }
